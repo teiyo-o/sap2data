@@ -1,0 +1,9 @@
+# Real company documents and everything made from them: never commit
+pdfs/
+output/
+# The language model
+*.gguf
+__pycache__/
+*.egg-info/
+build/
+.pytest_cache/

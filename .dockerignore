@@ -1,0 +1,8 @@
+pdfs
+output
+models
+*.gguf
+.git
+**/__pycache__
+tests/pdfs
+tests/output
