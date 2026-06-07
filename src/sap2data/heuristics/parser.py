@@ -1,0 +1,147 @@
+import re
+from .. import labels
+from ..labels import fold
+from ..schemas import UNREADABLE, UNSURE, Metadata, SapDocument
+from .blocks import itemsFromBlocks
+from .columns import Column, Line, fit
+from .constants import FOREIGN, OTHER_KIND
+from .currency import SIGN_ONLY, findCurrency
+from .discovery import discover, itemsFromGrid
+from .documents import foreign, readTwice
+from .fields import findAmounts, findBoth, findInSentences, findLabelled, findNumber, findPlaceAndDate, findType, identifier, isTotal
+from .tables import Table
+from .totals import pickTotals, totalInSentence, totalsByMath
+from .values import Values
+
+def parse(pages, source):
+    """Turn the pages of one document into a checked SapDocument."""
+    texts = [c.text for p in pages for r in p.rows for c in r.cells]
+    values = Values(texts)
+    notes = [n for p in pages for n in p.notes]
+    kind, titled = findType(pages)
+
+    table = Table(values)
+    blocks = [(p.number, table.read(p)) for p in pages]
+    items = table.items()
+    names = {c.name for c in table.columns or []}
+
+    unknown = table.unknown
+
+    def quality(found):
+        return sum(bool(i.addsUp()) for i in found), sum(i.line_total is not None for i in found)
+    grid = itemsFromGrid([g for p in pages for g in p.grids], values)
+    if grid and quality(grid) > quality(items):
+        items, unknown = grid, set()
+    if quality(items)[0] <= 0.5 * len(items) and "reference" not in names and kind != "STOCK_LIST":
+        everything = [(p.number, p.rows) for p in pages]
+        if (other := itemsFromBlocks(everything, values)) and quality(other) > quality(items):
+            items, blocks, unknown = other, everything, set()
+        elif (other := discover(pages, values, table.columns)) and quality(other.items()) > quality(items):
+            items, unknown = other.items(), other.unknown
+            notes.append("The headings of the table are unknown. Its columns were found by quantity x price = total")
+
+    if kind is None and "reference" in names and not names & {"quantity", "unit_price"} and any({"payment", "paid"} & set(labels.ideas(t)[0]) for t in texts):
+        kind = "PAYMENT_ADVICE"
+    if kind is None and "reference" not in names:  # without a title, "Invoice ID: 4711" and a total tell it too
+        plain = [(p, rows[:15]) for p, rows in blocks[:1]]
+        named = [one for one, idea in (("INVOICE", "invoice"), ("PURCHASE_ORDER", "order"))
+                 if any(f.way < 3 for f in findLabelled(plain, values, lambda t: labels.numberLabel(t, one) if idea in labels.ideas(t)[0] and not set(labels.ideas(t)[0]) & {"vendor", "customer"} else None, identifier(values)))]
+        if len(named) == 1 and items and ("gross_total" in (amounts := findAmounts(blocks, values)) or totalInSentence(blocks, amounts, items, values)) and (named == ["PURCHASE_ORDER"] or any("tax" in labels.ideas(t)[0] for t in texts)):
+            kind = named[0]
+        elif not named and items and {"gross_total", "tax_amount"} <= set(findAmounts(blocks, values)) and any("due" in labels.ideas(t)[0] or re.search(r"payable", fold(t)) for _, rows in plain for r in rows for c in r.cells for t in [c.text.partition(":")[0]]):
+            kind = "INVOICE"  # taxes, and a day until which it must be paid
+        if kind:
+            notes.append(f"There is no title. The labels are those of {'an invoice' if kind == 'INVOICE' else 'a purchase order'}")
+    if nameless := [str(n) for n, item in enumerate(items, 1) if item.description and not re.search(r"[^\W\d]", item.description)]:
+        unknown = unknown | {f"only a number was found as the name of item {', '.join(nameless[:5])}"}
+    if unknown and kind != "STOCK_LIST":
+        notes.append(f"{UNSURE}: {', '.join(sorted(unknown)[:5])}")
+    if foreign(texts):
+        notes.append(FOREIGN)
+    if kind == "OTHER":
+        notes.append(OTHER_KIND)
+    kind = kind if kind and kind != "OTHER" else "UNKNOWN"
+    if kind != "PAYMENT_ADVICE":
+        for item in items:
+            item.reference = item.reference_date = None
+    if kind == "STOCK_LIST":
+        items = [i for i in items if i.quantity is not None]
+
+    header = {"document_type": kind, "document_number": findNumber(blocks, values, kind, titled, {i.material for i in items})}
+
+    def day(text, inline):
+        return values.date(text)
+    rankOf = lambda text: labels.dateLabel(text, kind)
+    dates = findLabelled(blocks, values, rankOf, day) + findInSentences(blocks, values, rankOf, day) + [f for _, f in findBoth(blocks, values, kind)]
+    if dates := dates or findPlaceAndDate(blocks, values):
+        found, sure = min(dates, key=lambda f: f.rank).value
+        if sure:
+            header["document_date"] = found
+        else:
+            notes.append(f"The date can be read in two ways, as {found} or with its parts in another order. Nothing in the document tells which one is right")
+    number = identifier(values)
+
+    def vendorNumber(text, inline):
+        return number(text, inline) or (re.fullmatch(r"\s*(\d{1,2})\s*", text) or [None, None])[1]
+    vendors = findLabelled(blocks, values, lambda t: labels.vendorLabel(t) if {"number", "account"} & set(labels.ideas(t)[0]) else None, vendorNumber) or findLabelled(blocks, values, labels.vendorLabel, number)
+    header["vendor_id"] = vendors[0].value if vendors else None
+    header["currency"], note = findCurrency(blocks, values, texts, any(p.scanned for p in pages))
+    if note and note != SIGN_ONLY:
+        notes.append(note)
+    if kind != "STOCK_LIST":
+        found = findAmounts(blocks, values, header["currency"])
+        if spoken := totalInSentence(blocks, found, items, values):
+            found["gross_total"] = sorted(found.get("gross_total", []) + spoken, key=lambda f: f.rank)
+        header |= pickTotals(found, items, kind)
+        if kind != "PAYMENT_ADVICE" and (better := totalsByMath(blocks, items, values, header)):
+            header |= better
+            notes.append("Totals with unknown labels were found by sum of items + tax = total")
+    scanned = any(p.scanned for p in pages)
+    if header["vendor_id"] is None and any(len(t.split()) < 14 and ({"vendor", "number"} <= set(labels.ideas(t)[0]) or {"vendor", "account"} <= set(labels.ideas(t)[0]) or scanned and 2 < len(t.split()) < 8 and "vendor" in labels.ideas(t)[0]) for t in texts):
+        notes.append(f"{UNSURE}: a label for the vendor number is printed, but its value was not found")
+    if kind == "INVOICE" and header["net_total"] is None and any((m := labels.amountLabel(t.strip(" .:"))) and m[0] == "net_total" and m[1] == 0 for r in (r for _, rows in blocks for r in rows) for t in [r.cells[0].text]):
+        notes.append(f"{UNSURE}: a label for the net total is printed, but its value was not found")
+    tier = "OCR_HEURISTIC" if any(p.scanned for p in pages) else "VECTOR_HEURISTIC"
+    if tier == "OCR_HEURISTIC":  # what OCR overlooked must not go unnoticed
+        gaps = [f"{name} of item {n}" for name in ("item_no", "material", "description") if name in names for n, item in enumerate(items, 1) if not getattr(item, name)]
+        if kind in ("INVOICE", "PURCHASE_ORDER") and items and all(i.quantity is None and i.unit_price is None for i in items):
+            gaps.append("quantity and price of all items")
+        if re.match(r"P0", header["document_number"] or ""):
+            gaps.append("document_number (O or 0)")
+        if header["currency"] in ("EUR", "GBP") and note == SIGN_ONLY:
+            gaps.append("currency sign (€ or £)")
+        for n, item in enumerate(items, 1):
+            for name in ("material", "description", "reference"):
+                text = getattr(item, name) or ""
+                if re.match(r"[€£$] ", text) or re.search(r"(\w)\1{5}", text):  # OCR miscounts "000000", and a sign belongs to an amount
+                    gaps.append(f"{name} of item {n}")
+        gaps += [name for name in ("document_number", "vendor_id") if re.search(r"(\w)\1{5}", header[name] or "")]
+        gaps += readTwice(header, items, [d for p in pages for d in p.doubts], values)
+        if gaps:
+            notes.append(f"{UNREADABLE}: {', '.join(gaps[:10])}{' and more' if len(gaps) > 10 else ''}")
+    return SapDocument(**header, items=items, metadata=Metadata(source_file=source, pages=len(pages), first_page=pages[0].number, extraction_tier=tier, confidence_notes=notes))
+
+def guessTable(pages, values):
+    """(table without names, headings) for the language model: the rows that look most like items, whatever their headings say."""
+    rows = [(page, n, row) for page in pages for n, row in enumerate(page.rows)
+            if len(row.cells) >= 3 and re.search(r"\d[.,]\d\d\D*$", row.cells[-1].text) and values.number(row.cells[-1].text) is not None and not isTotal(row, values)]
+    if not rows:
+        return None
+    # Rows of one table end at the same place
+    groups = {}
+    for entry in rows:
+        key = next((k for k in groups if abs(k - entry[2].cells[-1].x1) < 1.5 * entry[2].height), entry[2].cells[-1].x1)
+        groups.setdefault(key, []).append(entry)
+    rows = max(groups.values(), key=len)
+    spans = []
+    for _, _, row in rows:
+        for cell in row.cells:
+            over = [s for s in spans if cell.x0 < s[1] and s[0] < cell.x1]
+            spans = [s for s in spans if s not in over] + [[min([cell.x0, *(s[0] for s in over)]), max([cell.x1, *(s[1] for s in over)])]]
+    table = Table(values)
+    table.columns = [Column(None, a, b) for a, b in sorted(spans)]
+    table.lines = [Line(fit(row, table.columns, values)[0]) for _, _, row in rows]
+    page, first, _ = rows[0]
+    above = [c for row in page.rows[max(0, first - 2):first] for c in row.cells]
+    headings = [" ".join(c.text for c in above if c.x0 < b.x1 and b.x0 < c.x1) for b in table.columns]
+    return table, headings

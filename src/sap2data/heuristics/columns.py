@@ -1,0 +1,218 @@
+import re
+from dataclasses import dataclass, field
+from statistics import median
+from .. import labels
+from ..labels import fold
+from .constants import EXTRA, HEADING, NOTES, NUMERIC
+
+@dataclass
+class Column:
+    name: str | None  # a field of LineItem, "other" for a known heading that nobody asked for, None for an unknown one
+    x0: float
+    x1: float
+    heading: str = ""
+
+@dataclass
+class Line:
+    """One item of the table while it is read: the text of every column."""
+    texts: list
+    row: object = None
+    columns: list = None
+    places: list = None
+    extra: list = field(default_factory=list)
+
+def isNote(text):
+    """Is this line below an item no part of its description, such as "Delivery date: 1.2.2026" or "Serial no.: 4711"?"""
+    if NOTES.match(fold(text)):
+        return True
+    match = re.match(r"([^:\d]{2,40}):?\s+\S*\d", text)
+    found, unknown = labels.ideas(match[1]) if match else ((), 1)
+    return not unknown and bool({"serial", "delivery"} & set(found))
+
+def plain(text):
+    return re.sub(r"[^a-z0-9#]", "", fold(text))
+
+def splitHeading(text):
+    """The headings in a text, if it consists of known headings only: [(name, start, end)] in characters of plain(text)."""
+    text = re.sub(r"\((?:[A-Za-z]{3}|[€£$])\)|\b(?:in )?(?:EUR|USD|GBP|CAD|CHF)\b", "", text)
+    text = re.sub(r"(?<=\s)[1Il|](?=\s)", " ", text)  # on a scan, the line between two headings
+    letters = plain(text)
+    if re.search(r"\s/\s", text) and (name := labels.columnLabel(text)):
+        return [(name, 0, len(letters))], len(letters)
+    best = {0: []}
+    for end in range(1, len(letters) + 1):
+        for start in range(max(0, end - 24), end):
+            name = HEADING.get(letters[start:end])
+            if name and start in best and (end - start > 1 or letters == "#"):
+                parts = best[start] + [(name, start, end)]
+                if end not in best or len(parts) < len(best[end]):
+                    best[end] = parts
+    names = [n for n, _, _ in best.get(len(letters), [])] if "/" not in text else []
+    # "Line value" is one heading, "Unit price Amount" and "Price per unit Description" are two
+    two = len(set(names) & {*NUMERIC, "description"}) > 1 or names == ["unit", "unit_price"]
+    if letters and not two and len(names) != 1 and not re.search(r"\d\d", text) and (name := labels.columnLabel(text)):
+        return [(name, 0, len(letters))], len(letters)
+    return best.get(len(letters), []) if letters else [], len(letters)
+
+def worth(columns):
+    """How much a list of columns looks like the heading of a table."""
+    names = [c.name for c in columns if c.name not in (None, "other", "date")]
+    return len(set(names)) - 0.3 * (len(names) - len(set(names))) - 0.3 * sum(c.name is None for c in columns)
+
+def byWords(band):
+    """The columns of a heading of several lines, when headings beside each other stand so close that they look like one."""
+    stacks = []
+    for row in band:
+        for word in (w for c in row.cells for w in c.words):
+            over = [s for s in stacks if word.x0 < s[1] and s[0] < word.x1]
+            stacks = [s for s in stacks if s not in over] + [[min([word.x0, *(s[0] for s in over)]), max([word.x1, *(s[1] for s in over)]),
+                                                              " ".join([*(s[2] for s in over), word.text])]]
+    if not stacks:
+        return []
+    stacks.sort()
+    height = median(w.height for row in band for c in row.cells for w in c.words)
+    apart = [b[0] - a[1] > 0.45 * height for a, b in zip(stacks, stacks[1:])]  # wider than a space inside of a heading
+    best = [(0.0, [])]
+    for end in range(1, len(stacks) + 1):
+        options = []
+        for start in range(max(0, end - 4), end):
+            text = " ".join(s[2] for s in stacks[start:end])
+            parts, _ = splitHeading(text)
+            name = parts[0][0] if len(parts) == 1 else None
+            if name or end - start == 1:
+                options.append((best[start][0] + (end - start - 0.2 - 1.6 * sum(apart[start:end - 1]) if name else -0.3), [*best[start][1], Column(name, stacks[start][0], stacks[end - 1][1], text)]))
+        best.append(max(options, key=lambda o: o[0]))
+    columns = []
+    for c in best[-1][1]:  # "Pieces sold" and "Line comes to" are one heading each, which nobody knows, and no document or item number
+        last = columns[-1] if columns else None
+        if last and c.x0 - last.x1 <= 0.45 * height and None in (last.name, c.name) and {last.name, c.name} <= {None, "item_no", "reference", "material", "date", "other"}:
+            columns[-1] = Column(None, last.x0, c.x1, f"{last.heading} {c.heading}")
+        else:
+            columns.append(c)
+    return columns
+
+def findHead(rows, index, values):
+    """The columns if the heading of a table starts in this row, and the number of rows it takes: (score, columns, rows)."""
+    best, strange = (0, None, 0), 99
+    if len(rows[index].cells) == 1 and " " in rows[index].text and labels.titleLabel(rows[index].text):
+        return best
+    if len(rows[index].cells) > 1 and all(labels.amountLabel(c.text) for c in rows[index].cells):
+        return best  # headings of the totals
+    for size in (1, 2, 3):
+        band = rows[index:index + size]
+        if len(band) < size or any(b.top - a.bottom > 0.9 * a.height for a, b in zip(band, band[1:])):
+            break
+        if any(values.number(c.text) is not None or re.search(r"\d\d", c.text) for c in band[-1].cells):
+            break
+        if size > 1 and any(len(row.cells) == 1 and len(row.text.split()) > 5 for row in band):
+            break  # a sentence above the table
+        stacks = []
+        for row in band:
+            for cell in row.cells:
+                over = [s for s in stacks if cell.x0 < s[1] and s[0] < cell.x1]
+                merged = [min([cell.x0, *(s[0] for s in over)]), max([cell.x1, *(s[1] for s in over)]), " ".join([*(s[2] for s in over), cell.text])]
+                stacks = [s for s in stacks if s not in over] + [merged]
+        columns = []
+        for x0, x1, text in sorted(stacks):
+            parts, length = splitHeading(text)
+            for name, a, b in parts:
+                columns.append(Column(name, x0 + (x1 - x0) * a / length, x0 + (x1 - x0) * b / length, text))
+            if not parts:
+                columns.append(Column(None, x0, x1, text))
+        unknown = sum(c.name is None for c in columns)
+        if best[1] and unknown > strange:
+            break  # this line is not a part of the heading
+        if unknown:
+            columns = max(columns, byWords(band), key=worth)
+        units = [c for c in columns if c.name == "unit"]
+        if len(units) == 2 and not any(c.name == "quantity" for c in columns):  # "Units" is a quantity beside "UM"
+            for column in units:
+                if re.match(r"units|unites", fold(column.heading)):
+                    column.name = "quantity"
+                    break
+        known = {c.name for c in columns} - {None, "other", "date"}
+        score, before, strange = worth(columns), strange, sum(c.name is None for c in columns)
+        if size > 1 and strange <= before and best[1]:
+            score = max(score, best[0])  # every word of the next line belongs to a heading
+        if score > best[0] - 0.01 and known & set(NUMERIC) and known & {"description", "material", "quantity", "unit_price", "reference"} and (len(known) >= 3 or len(columns) >= 3 and ({"line_total"} < known or {"quantity", "material"} <= known)):
+            best = (score, columns, size)
+    return best
+
+def fit(row, columns, values):
+    """Give every word of a row to a column, from left to right, and return the text of each column and its place.
+
+    A group of words costs its distance to the column. Splitting words that stand together, and text in a column of numbers, costs more.
+    """
+    words = [(w, n) for n, cell in enumerate(row.cells) for w in cell.words]
+    height = median(w.height for w, _ in words) or 1
+    count = len(words)
+
+    def cost(a, b, column):
+        x0, x1 = words[a][0].x0, max(w.x1 for w, _ in words[a:b])
+        far = max(0.0, column.x0 - x1, x0 - column.x1) / height
+        text = " ".join(w.text for w, _ in words[a:b])
+        # Prefer the column that covers more of the words, when they reach over two of them
+        middle = abs((x0 + x1) / 2 - min(max((x0 + x1) / 2, column.x0), column.x1)) / height * 0.05
+        # A text that also stands below the heading of another column is likely to be two texts
+        both = sum(min(x1, o.x1) - max(x0, o.x0) > 0.5 * (o.x1 - o.x0) for o in columns if o is not column)
+        price = 1.5 * both * (far == 0) + min(far, 2 + 0.15 * far) + middle  # headings and values of a wide column can stand far apart
+        if column.name in NUMERIC and values.number(text) is None:
+            unit = splitQuantity(text, values)[1] if column.name == "quantity" else None
+            price += 4 if not unit else 0 if unit.isupper() and len(unit) <= 3 else 0.5
+        if column.name in EXTRA and splitQuantity(text.replace("%", ""), values)[0] is None:
+            price += 4
+        if column.name in ("description", "unit") and values.number(text) is not None:
+            price += 2
+        return price
+
+    skipped = [0.0]  # an empty column of numbers is a sign of a wrong match
+    for column in columns:
+        skipped.append(skipped[-1] + (3.0 if column.name in NUMERIC else 0.0))
+    # best[i][c]: the cheapest way to place the first i words, with the last of them in column c
+    infinite = float("inf")
+    best = [[(infinite, None)] * len(columns) for _ in range(count + 1)]
+    for end in range(1, count + 1):
+        for start in range(end - 1, -1, -1):
+            if end - start > 1 and words[start][1] != words[start + 1][1]:
+                break  # a group never reaches over two cells
+            # Two words are more likely to be one text than a number and a word
+            split = 0.0 if not start or words[start - 1][1] != words[start][1] else 1.0 if re.search(r"\d", words[start - 1][0].text + words[start][0].text) else 2.5
+            for c, column in enumerate(columns):
+                price = cost(start, end, column) + split
+                if start == 0:
+                    options = [(skipped[c], None)]
+                else:
+                    options = [(best[start][p][0] + (skipped[c] - skipped[p + 1] if p < c else 6 if column.name in NUMERIC else 0.3), (start, p))
+                               for p in range(c + 1)]
+                before, link = min(options, key=lambda o: o[0])
+                if before + price < best[end][c][0]:
+                    best[end][c] = (before + price, (start, link[1] if link else None))
+    texts, places, c, end = [[] for _ in columns], [[] for _ in columns], min(range(len(columns)), key=lambda n: best[count][n][0] + skipped[-1] - skipped[n + 1]), count
+    while end:
+        start, previous = best[end][c][1]
+        texts[c].insert(0, " ".join(w.text for w, _ in words[start:end]))
+        places[c] += [words[start][0].x0, words[end - 1][0].x1]
+        end, c = start, previous
+    return [" ".join(t) for t in texts], [(min(p), max(p)) if p else None for p in places]
+
+def settle(lines, values):
+    """Read the items again, now that it is known where the values of each column usually stand, and not only its heading."""
+    for columns in {id(line.columns): line.columns for line in lines if line.row}.values():
+        mine = [line for line in lines if line.columns is columns and line.row]
+        wide = []
+        for c, column in enumerate(columns):
+            places = [line.places[c] for line in mine if line.places[c]]
+            if len(places) * 2 > len(mine):
+                column = Column(column.name, min(column.x0, median(p[0] for p in places)), max(column.x1, median(p[1] for p in places)), column.heading)
+            wide.append(column)
+        for line in mine:
+            line.texts, _ = fit(line.row, wide, values)
+
+def splitQuantity(text, values):
+    """'1.200 KG' -> (1200.0, 'KG')"""
+    if (number := values.number(text)) is not None:
+        return number, None
+    match = re.fullmatch(r"(-?\d[\d.,' ]*?)\s*[±|/]?\s*([A-Za-zé]{1,5}\.?)", text.strip())
+    if match and (number := values.number(match[1])) is not None:
+        return number, match[2]
+    return None, None

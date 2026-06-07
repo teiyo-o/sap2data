@@ -1,0 +1,252 @@
+import re
+from ..labels import fold
+from ..schemas import TOLERANCE, LineItem
+from .columns import Column, Line, byWords, findHead, fit, isNote, settle, splitHeading, splitQuantity
+from .constants import CARRY, NUMERIC
+from .fields import isTotal, meaning, segments
+from .roles import discountInPercent, findRoles, fixQuantity, mathRows, rowFits, unknownColumns
+
+class Table:
+    """Collects the items of all pages."""
+
+    def __init__(self, values):
+        self.values, self.columns, self.upper, self.lines, self.open = values, None, None, [], False
+        self.unknown = set()  # what stands in columns that nobody understood
+
+    def _isSummary(self, rows, index, columns):
+        """"Amount paid | Payment document | Date" with one row of values, above the real table."""
+        if {c.name for c in columns} & {"quantity", "unit_price", "description"} or index + 2 >= len(rows):
+            return False
+        if len(rows[index + 1].cells) == len(rows[index].cells) and re.search(r"\d", rows[index + 1].text):
+            return False  # it has a second row
+        for later in range(index + 1, min(index + 14, len(rows))):
+            score, found, _ = findHead(rows, later, self.values)
+            if score and {"line_total", "reference"} & {c.name for c in found}:
+                return True
+        return False
+
+    def read(self, page):
+        """Take the items from one page. Returns the rows that do not belong to the table."""
+        rows, outside, index, waiting, self.summed = page.rows, [], 0, [], False
+        last = None  # the last row that belongs to an item: only what follows closely can belong to it, too
+        while index < len(rows):
+            row = rows[index]
+            if levels := twoLevels(rows, index, self.values):
+                self._attach(waiting, None, last)
+                (self.upper, self.columns), self.open, waiting, last = levels, True, [], None
+                index += 2
+                continue
+            score, columns, size = findHead(rows, index, self.values)
+            # A later row can be the better start, when a line above the heading looks like a part of it
+            if score and not any(findHead(rows, index + n, self.values)[0] > score for n in range(1, size)):
+                if not self.lines and self._isSummary(rows, index + size, columns):
+                    outside += rows[index:index + size + 1]
+                    index += size + 1
+                    continue
+                self._attach(waiting, None, last)
+                self.columns, self.upper, self.open, waiting, last = columns, None, True, [], None
+                index += size
+                continue
+            index += 1
+            if not self.open and not (self.lines and self._goesOn(row)):
+                outside.append(row)
+                continue
+            self.open = True
+            if CARRY.match(re.sub(r"\W+", " ", fold(row.cells[0].text)).strip()):
+                continue
+            texts, places = fit(row, self.columns, self.values)
+            if self._soFar(row):
+                self._attach(waiting, None, last)
+                waiting, last, self.summed = [], None, True  # what follows does not belong to the item above it
+                outside.append(row)
+                continue
+            if isTotal(row, self.values) and not self._goesOn(row) or self._sumsUp(row):
+                self._attach(waiting, None, last)
+                self.open, waiting, last = False, [], None
+                outside.append(row)
+                continue
+            if self._isItem(texts):
+                line = Line(texts, row, self.columns, places)
+                if self.upper:
+                    waiting = self._joinLevels(line, waiting, last)
+                self._attach(waiting, (row, line), last)
+                self.lines.append(line)
+                last, waiting, self.summed = row, [], False
+            else:
+                if not self.summed:
+                    waiting.append((row, texts))
+                outside.append(row)
+        self._attach(waiting, None, last)
+        return outside
+
+    def _goesOn(self, row):
+        """Is this row an item for sure, because its amounts fit together? A subtotal does not end a table then."""
+        if sum(bool(numbers and meaning(label)) for label, numbers in segments(row, self.values)) > 1:
+            return False  # several totals in one row
+        texts = fit(row, self.columns, self.values)[0]
+        if not self._isItem(texts):
+            return False
+        if rowFits(row, self.values) is not None:
+            return True
+        places = [next((n for n, c in enumerate(self.columns) if c.name == name), None) for name in NUMERIC]  # the total can stand before the price
+        return None not in places and mathRows([Line(texts)], self.columns, places, self.values) == 1
+
+    def _joinLevels(self, line, waiting, last):
+        """The first line of an item stands above its amounts. Returns the other waiting rows."""
+        best = None
+        for n, (row, _) in enumerate(waiting):
+            texts, _ = fit(row, self.upper, self.values)
+            if not best or sum(map(bool, texts)) > sum(map(bool, best[1])):
+                best = n, texts
+        if best:
+            line.columns, line.row, line.texts = self.upper + self.columns, None, best[1] + line.texts
+            waiting = [(row, fit(row, self.upper, self.values)[0] + [""] * len(self.columns)) for n, (row, _) in enumerate(waiting) if n != best[0]]
+        return waiting
+
+    def _soFar(self, row):
+        """Is this row only a word and the sum of the items so far, such as "Transport 1,234.00" at the end of a page?"""
+        c = next((n for n, column in enumerate(self.columns) if column.name == "line_total"), len(self.columns) - 1)
+        if self.columns[c].name not in (None, "line_total") or len(row.cells) != 2 or len(self.lines) < 2 or any(line.columns is not None and len(line.columns) <= c for line in self.lines) or isTotal(row, self.values):
+            return False
+        amount = self.values.number(row.cells[1].text)
+        return amount is not None and abs(sum(self.values.number(line.texts[c]) or 0 for line in self.lines) - amount) <= TOLERANCE
+
+    def _sumsUp(self, row):
+        """Does this row print the sum of all items so far, beside another amount? Then it is the totals, whatever its labels say."""
+        if not self.lines or self.columns is not self.lines[-1].columns:
+            return False
+        c = next((n for n, column in enumerate(self.columns) if column.name == "line_total"), None)
+        amounts = [n for cell in row.cells if (n := self.values.number(cell.text)) is not None]
+        if c is None or len(amounts) < 2 or len(amounts) < len(row.cells):
+            return False
+        total = sum(self.values.number(line.texts[c]) or 0 for line in self.lines)
+        return any(abs(total - n) <= TOLERANCE for n in amounts)
+
+    def _isItem(self, texts):
+        numbers = {c.name for c, t in zip(self.columns, texts) if t and c.name in NUMERIC
+                   and (self.values.number(t) is not None or c.name == "quantity" and splitQuantity(t, self.values)[1])}
+        have = {c.name for c in self.columns}
+        if "line_total" in have:
+            total = next(t for c, t in zip(self.columns, texts) if c.name == "line_total")
+            if "line_total" not in numbers or len([t for t in texts if t]) < min(3, len(texts)):
+                return False
+            if re.search(r"[.,](?:\d\d|-)", total):
+                return True
+            # A total without cents: be sure that this is not the footer of the page
+            places = [next((n for n, c in enumerate(self.columns) if c.name == name), None) for name in NUMERIC]
+            return len(numbers) >= max(2, len(have & set(NUMERIC))) and (None in places or mathRows([Line(texts)], self.columns, places, self.values) == 1 or any(
+                line.columns is self.columns and re.fullmatch(r"\D*[\d\s]+\D*", line.texts[places[2]]) for line in self.lines))
+        return len(numbers) >= max(1, min(2, len(have & set(NUMERIC))))
+
+    def _textOnly(self, row):
+        """Can this row be more text of an item? Not if one of its cells reaches over several other columns, or if a column of numbers gets text."""
+        for cell in row.cells:
+            if sum(c.x0 < cell.x1 and cell.x0 < c.x1 for c in self.columns) > 2:
+                return False
+        return True
+
+    def _attach(self, waiting, following, last):
+        """Rows without amounts are more text of the item before or after them. The widest space tells where one item ends."""
+        if not self.upper:
+            stop = next((n for n, (row, _) in enumerate(waiting) if not self._textOnly(row)), None)
+            if stop is not None and not following:
+                waiting = waiting[:stop]
+        if not waiting:
+            return
+        chain = ([last] if last else []) + [row for row, _ in waiting] + ([following[0]] if following else [])
+        spaces = [(b.top + b.bottom) / 2 - (a.top + a.bottom) / 2 for a, b in zip(chain, chain[1:])]
+        if last and following:
+            cut = max(range(len(spaces)), key=lambda n: (round(spaces[n] / max(spaces), 1), n))
+        elif last:
+            cut = next((n for n, s in enumerate(spaces) if s > 1.7 * waiting[0][0].height), len(waiting))
+        else:  # the top of a page: text that starts closer than a line above the amounts belongs to them
+            cut = 0 if following and spaces[-1] < waiting[-1][0].height else len(waiting)
+        for n, (_, texts) in enumerate(waiting):
+            if n < cut and self.lines:
+                self.lines[-1].extra.append((1, texts))
+            elif n >= cut and following:
+                following[1].extra.append((0, texts))
+
+    def items(self):
+        """The items of all tables. Lines below headings of another order have columns of their own."""
+        groups = {}
+        for line in self.lines:
+            columns = line.columns or self.columns
+            groups.setdefault(tuple(c.name for c in columns), (columns, []))[1].append(line)
+        found = {id(line): item for columns, lines in groups.values() for line, item in zip(lines, self._items(columns, lines))}
+        return [found[id(line)] for line in self.lines]
+
+    def _items(self, columns, lines):
+        settle(lines, self.values)
+        roles = findRoles(columns, lines, self.values)
+        percent = discountInPercent(columns, lines, roles, self.values)
+        self.unknown |= unknownColumns(columns, lines, roles, self.values)
+        result = []
+        for line in lines:
+            item = {}
+            for name, c in roles.items():
+                if name == "date":
+                    if day := self.values.date(line.texts[c]):
+                        item["reference_date"] = day[0]
+                    continue
+                parts = [line.texts[c]]
+                if name == "description":
+                    above, below = ([t[c] for side, t in line.extra if side == want and c < len(t) and t[c] and not isNote(t[c])] for want in (0, 1))
+                    parts = [*above, *parts, *below]
+                text = " ".join(p for p in parts if p).strip()
+                if not text:
+                    continue
+                if name in ("quantity", "price_per"):
+                    number, unit = splitQuantity(text, self.values)
+                    item[name] = number
+                    if unit:
+                        item.setdefault("unit", unit)
+                elif name == "discount":
+                    number = self.values.number(text.replace("%", ""))
+                    item["discount_percent" if percent or "%" in text else "discount"] = None if number is None else abs(number)
+                elif name in NUMERIC:
+                    item[name] = self.values.number(text)
+                elif name == "unit":
+                    item[name] = splitQuantity(text, self.values)[1] or text  # "7 PC": the number belongs to the column before it
+                else:
+                    item[name] = text
+            fixQuantity(item, line, roles, self.values)
+            result.append(LineItem(**item))
+        if "item_no" not in roles and len(result) > 1:  # "1 Hydraulic hose", "2 Paint": the number of the line is stuck to the text
+            name = next((n for n in ("material", "description") if all(re.match(r"\d{1,5}(?:\.\d{1,3})? \S", getattr(i, n) or "") for i in result)), None)
+            if name:
+                starts = [getattr(i, name).split(" ", 1) for i in result]
+                counted = [tuple(map(int, s[0].split("."))) for s in starts]
+                if all(a < b for a, b in zip(counted, counted[1:])) and len({b[-1] - a[-1] for a, b in zip(counted, counted[1:])}) == 1:
+                    for item, (number, rest) in zip(result, starts):
+                        item.item_no = number
+                        setattr(item, name, rest)
+        both = [re.fullmatch(r"(\d{1,5}(?:\.\d{1,3})?) (\S*\d\S*)", i.material or "") for i in result]
+        if "item_no" not in roles and both and all(m and len(m[2]) >= 5 for m in both):  # a scan can bring two columns together
+            for item, match in zip(result, both):
+                item.item_no, item.material = match.groups()
+        return result
+
+def twoLevels(rows, index, values):
+    """Headings in two lines where every item takes two lines, too: (columns above, columns below), or None."""
+    if index + 3 >= len(rows):
+        return None
+    levels = []
+    for row in rows[index:index + 2]:
+        columns = []
+        for cell in row.cells:
+            parts, length = splitHeading(cell.text)
+            if not parts:
+                columns = byWords([row])
+                break
+            columns += [Column(name, cell.x0 + (cell.x1 - cell.x0) * a / length, cell.x0 + (cell.x1 - cell.x0) * b / length, cell.text) for name, a, b in parts]
+        if any(c.name is None for c in columns):
+            return None
+        levels.append(columns)
+    upper, lower = ({c.name for c in level} - {"other"} for level in levels)
+    if upper & (set(NUMERIC) | lower) or not upper & {"material", "description"} or "line_total" not in lower or len(lower & set(NUMERIC)) < 2:
+        return None
+    table = Table(values)
+    table.columns = levels[1]
+    first, second = (table._isItem(fit(row, levels[1], values)[0]) for row in rows[index + 2:index + 4])
+    return levels if second and not first else None
