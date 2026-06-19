@@ -1,0 +1,57 @@
+{
+ "document_number": "RE26/090633",
+ "document_type": "INVOICE",
+ "document_date": "2026-01-20",
+ "vendor_id": "V-71125",
+ "currency": "GBP",
+ "net_total": 2443315.73,
+ "tax_amount": 464229.99,
+ "gross_total": 2907545.72,
+ "items": [
+  {
+   "item_no": "1",
+   "material": null,
+   "description": "Safety valve",
+   "quantity": 1143.0,
+   "unit": "M",
+   "unit_price": 759.11,
+   "line_total": 867662.73
+  },
+  {
+   "item_no": "2",
+   "material": null,
+   "description": "Control panel",
+   "quantity": 935.0,
+   "unit": "EA",
+   "unit_price": 881.8,
+   "line_total": 824483.0
+  },
+  {
+   "item_no": "3",
+   "material": null,
+   "description": "Control panel",
+   "quantity": 542.0,
+   "unit": "EA",
+   "unit_price": 354.46,
+   "line_total": 192117.32
+  },
+  {
+   "item_no": "4",
+   "material": null,
+   "description": "Bearing 6204",
+   "quantity": 540.0,
+   "unit": "KG",
+   "unit_price": 471.82,
+   "line_total": 254782.8
+  },
+  {
+   "item_no": "5",
+   "material": null,
+   "description": "Control panel",
+   "quantity": 641.0,
+   "unit": "EA",
+   "unit_price": 474.68,
+   "line_total": 304269.88
+  }
+ ]
+}

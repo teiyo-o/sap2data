@@ -1,0 +1,57 @@
+{
+ "document_number": "INV-2026-84187",
+ "document_type": "INVOICE",
+ "document_date": "2026-04-14",
+ "vendor_id": "49096",
+ "currency": "USD",
+ "net_total": 849725.33,
+ "tax_amount": 161447.81,
+ "gross_total": 1011173.14,
+ "items": [
+  {
+   "item_no": "1",
+   "material": "AX-45446",
+   "description": "Maintenance service",
+   "quantity": 1424.0,
+   "unit": "KG",
+   "unit_price": 124.26,
+   "line_total": 176946.24
+  },
+  {
+   "item_no": "2",
+   "material": "MAT-52678",
+   "description": "Bearing 6204",
+   "quantity": 400.0,
+   "unit": "EA",
+   "unit_price": 741.79,
+   "line_total": 296716.0
+  },
+  {
+   "item_no": "3",
+   "material": "MAT-65741",
+   "description": "Copper wire",
+   "quantity": 878.0,
+   "unit": "EA",
+   "unit_price": 267.43,
+   "line_total": 234803.54
+  },
+  {
+   "item_no": "4",
+   "material": "P-18599",
+   "description": "Control panel",
+   "quantity": 875.0,
+   "unit": "PC",
+   "unit_price": 122.47,
+   "line_total": 107161.25
+  },
+  {
+   "item_no": "5",
+   "material": "MAT-94035",
+   "description": "Bearing 6204",
+   "quantity": 657.0,
+   "unit": "PC",
+   "unit_price": 51.9,
+   "line_total": 34098.3
+  }
+ ]
+}

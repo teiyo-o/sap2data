@@ -1,0 +1,282 @@
+{
+ "document_number": "RE26/058049",
+ "document_type": "INVOICE",
+ "document_date": "2026-10-21",
+ "vendor_id": "V-53221",
+ "currency": "EUR",
+ "net_total": 8798557.08,
+ "tax_amount": 1671725.85,
+ "gross_total": 10470282.93,
+ "items": [
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Roulement 6204 galvanisé, qualité alimentaire",
+   "quantity": 145.0,
+   "unit": "KG",
+   "unit_price": 173.71,
+   "line_total": 25187.95
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Peinture grise",
+   "quantity": 678.0,
+   "unit": "PCE",
+   "unit_price": 794.94,
+   "line_total": 538969.32
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Fil de cuivre galvanisé, qualité alimentaire",
+   "quantity": 296.0,
+   "unit": "PCE",
+   "unit_price": 706.65,
+   "line_total": 209168.4
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Armoire électrique",
+   "quantity": 130.0,
+   "unit": "KG",
+   "unit_price": 105.56,
+   "line_total": 13722.8
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Soupape de sécurité galvanisé, qualité alimentaire",
+   "quantity": 301.0,
+   "unit": "KG",
+   "unit_price": 483.68,
+   "line_total": 145587.68
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Fil de cuivre",
+   "quantity": 1030.0,
+   "unit": "PCE",
+   "unit_price": 238.43,
+   "line_total": 245582.9
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Fil de cuivre galvanisé, qualité alimentaire",
+   "quantity": 874.0,
+   "unit": "H",
+   "unit_price": 83.71,
+   "line_total": 73162.54
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Fil de cuivre",
+   "quantity": 309.0,
+   "unit": "KG",
+   "unit_price": 462.74,
+   "line_total": 142986.66
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Tuyau hydraulique galvanisé, qualité alimentaire",
+   "quantity": 227.0,
+   "unit": "M",
+   "unit_price": 881.74,
+   "line_total": 200154.98
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Fil de cuivre",
+   "quantity": 601.0,
+   "unit": "KG",
+   "unit_price": 727.24,
+   "line_total": 437071.24
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Roulement 6204 galvanisé, qualité alimentaire",
+   "quantity": 1044.0,
+   "unit": "H",
+   "unit_price": 707.27,
+   "line_total": 738389.88
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Tuyau hydraulique",
+   "quantity": 736.0,
+   "unit": "PCE",
+   "unit_price": 36.71,
+   "line_total": 27018.56
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Armoire électrique galvanisé, qualité alimentaire",
+   "quantity": 769.0,
+   "unit": "PCE",
+   "unit_price": 356.08,
+   "line_total": 273825.52
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Tuyau hydraulique",
+   "quantity": 880.0,
+   "unit": "PCE",
+   "unit_price": 108.35,
+   "line_total": 95348.0
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Armoire électrique galvanisé, qualité alimentaire",
+   "quantity": 791.0,
+   "unit": "H",
+   "unit_price": 299.98,
+   "line_total": 237284.18
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Fil de cuivre",
+   "quantity": 1175.0,
+   "unit": "M",
+   "unit_price": 185.13,
+   "line_total": 217527.75
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Roulement 6204 galvanisé, qualité alimentaire",
+   "quantity": 230.0,
+   "unit": "KG",
+   "unit_price": 461.33,
+   "line_total": 106105.9
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Tuyau hydraulique",
+   "quantity": 941.0,
+   "unit": "M",
+   "unit_price": 658.27,
+   "line_total": 619432.07
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Soupape de sécurité galvanisé, qualité alimentaire",
+   "quantity": 998.0,
+   "unit": "KG",
+   "unit_price": 201.05,
+   "line_total": 200647.9
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Peinture grise",
+   "quantity": 1089.0,
+   "unit": "KG",
+   "unit_price": 411.2,
+   "line_total": 447796.8
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Peinture grise galvanisé, qualité alimentaire",
+   "quantity": 56.0,
+   "unit": "H",
+   "unit_price": 849.15,
+   "line_total": 47552.4
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Boulon M8",
+   "quantity": 1191.0,
+   "unit": "M",
+   "unit_price": 46.34,
+   "line_total": 55190.94
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Roulement 6204 galvanisé, qualité alimentaire",
+   "quantity": 1309.0,
+   "unit": "H",
+   "unit_price": 195.38,
+   "line_total": 255752.42
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Entretien annuel",
+   "quantity": 617.0,
+   "unit": "H",
+   "unit_price": 153.8,
+   "line_total": 94894.6
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Peinture grise galvanisé, qualité alimentaire",
+   "quantity": 694.0,
+   "unit": "KG",
+   "unit_price": 93.43,
+   "line_total": 64840.42
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Entretien annuel",
+   "quantity": 935.0,
+   "unit": "KG",
+   "unit_price": 387.54,
+   "line_total": 362349.9
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Peinture grise galvanisé, qualité alimentaire",
+   "quantity": 1132.0,
+   "unit": "H",
+   "unit_price": 542.59,
+   "line_total": 614211.88
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Roulement 6204",
+   "quantity": 571.0,
+   "unit": "H",
+   "unit_price": 810.5,
+   "line_total": 462795.5
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Fil de cuivre galvanisé, qualité alimentaire",
+   "quantity": 1439.0,
+   "unit": "KG",
+   "unit_price": 842.33,
+   "line_total": 1212112.87
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Entretien annuel",
+   "quantity": 968.0,
+   "unit": "KG",
+   "unit_price": 654.84,
+   "line_total": 633885.12
+  }
+ ]
+}

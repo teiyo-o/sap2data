@@ -1,0 +1,84 @@
+{
+ "document_number": "RE26/052968",
+ "document_type": "INVOICE",
+ "document_date": "2026-06-24",
+ "vendor_id": "63645",
+ "currency": "GBP",
+ "net_total": 2872889.26,
+ "tax_amount": 545848.96,
+ "gross_total": 3418738.22,
+ "items": [
+  {
+   "item_no": "1",
+   "material": "MAT-76057",
+   "description": "Hex bolt M8",
+   "quantity": 1035.0,
+   "unit": null,
+   "unit_price": 744.44,
+   "line_total": 770495.4
+  },
+  {
+   "item_no": "2",
+   "material": "P-27652",
+   "description": "Maintenance service",
+   "quantity": 193.0,
+   "unit": null,
+   "unit_price": 411.78,
+   "line_total": 79473.54
+  },
+  {
+   "item_no": "3",
+   "material": "MAT-37381",
+   "description": "Safety valve",
+   "quantity": 1311.0,
+   "unit": null,
+   "unit_price": 559.16,
+   "line_total": 733058.76
+  },
+  {
+   "item_no": "4",
+   "material": "P-44272",
+   "description": "Safety valve",
+   "quantity": 604.0,
+   "unit": null,
+   "unit_price": 573.46,
+   "line_total": 346369.84
+  },
+  {
+   "item_no": "5",
+   "material": "AX-10037",
+   "description": "Copper wire",
+   "quantity": 1310.0,
+   "unit": null,
+   "unit_price": 414.19,
+   "line_total": 542588.9
+  },
+  {
+   "item_no": "6",
+   "material": "AX-18828",
+   "description": "Maintenance service",
+   "quantity": 35.0,
+   "unit": null,
+   "unit_price": 299.65,
+   "line_total": 10487.75
+  },
+  {
+   "item_no": "7",
+   "material": "P-10802",
+   "description": "Copper wire",
+   "quantity": 1442.0,
+   "unit": null,
+   "unit_price": 244.54,
+   "line_total": 352626.68
+  },
+  {
+   "item_no": "8",
+   "material": "MAT-92461",
+   "description": "Safety valve",
+   "quantity": 809.0,
+   "unit": null,
+   "unit_price": 46.71,
+   "line_total": 37788.39
+  }
+ ]
+}

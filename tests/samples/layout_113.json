@@ -1,0 +1,57 @@
+{
+ "document_number": "PO-071939",
+ "document_type": "PURCHASE_ORDER",
+ "document_date": "2026-10-20",
+ "vendor_id": null,
+ "currency": "GBP",
+ "net_total": 3037056.89,
+ "tax_amount": null,
+ "gross_total": null,
+ "items": [
+  {
+   "item_no": "10",
+   "material": "AX-62178",
+   "description": "Hex bolt M8 zinc plated, food grade",
+   "quantity": 1471.0,
+   "unit": "M",
+   "unit_price": 690.56,
+   "line_total": 1015813.76
+  },
+  {
+   "item_no": "20",
+   "material": "MAT-10180",
+   "description": "Maintenance service",
+   "quantity": 1022.0,
+   "unit": "EA",
+   "unit_price": 786.32,
+   "line_total": 803619.04
+  },
+  {
+   "item_no": "30",
+   "material": "P-34865",
+   "description": "Paint, grey zinc plated, food grade",
+   "quantity": 79.0,
+   "unit": "M",
+   "unit_price": 685.65,
+   "line_total": 54166.35
+  },
+  {
+   "item_no": "40",
+   "material": "P-59668",
+   "description": "Bearing 6204",
+   "quantity": 1384.0,
+   "unit": "M",
+   "unit_price": 216.23,
+   "line_total": 299262.32
+  },
+  {
+   "item_no": "50",
+   "material": "AX-21972",
+   "description": "Paint, grey zinc plated, food grade",
+   "quantity": 1298.0,
+   "unit": "HR",
+   "unit_price": 665.79,
+   "line_total": 864195.42
+  }
+ ]
+}

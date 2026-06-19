@@ -1,0 +1,39 @@
+{
+ "document_number": "INV-2026-29855",
+ "document_type": "INVOICE",
+ "document_date": "2026-11-20",
+ "vendor_id": "V-88836",
+ "currency": "CAD",
+ "net_total": 629779.02,
+ "tax_amount": 119658.01,
+ "gross_total": 749437.03,
+ "items": [
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Bearing 6204",
+   "quantity": 211.0,
+   "unit": "KG",
+   "unit_price": 667.25,
+   "line_total": 140789.75
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Control panel",
+   "quantity": 244.0,
+   "unit": "HR",
+   "unit_price": 276.75,
+   "line_total": 67527.0
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hydraulic hose",
+   "quantity": 647.0,
+   "unit": "EA",
+   "unit_price": 651.41,
+   "line_total": 421462.27
+  }
+ ]
+}

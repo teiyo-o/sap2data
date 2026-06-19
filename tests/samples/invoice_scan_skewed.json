@@ -1,0 +1,66 @@
+{
+ "document_number": "00051204",
+ "document_type": "INVOICE",
+ "document_date": "2026-01-18",
+ "vendor_id": "612429",
+ "currency": "EUR",
+ "net_total": 2390557.91,
+ "tax_amount": 454206.0,
+ "gross_total": 2844763.91,
+ "items": [
+  {
+   "item_no": "1",
+   "material": "MAT-1753",
+   "description": "Copper wire",
+   "quantity": 912.0,
+   "unit": null,
+   "unit_price": 609.19,
+   "line_total": 555581.28
+  },
+  {
+   "item_no": "2",
+   "material": "MAT-81320",
+   "description": "Copper wire",
+   "quantity": 1227.0,
+   "unit": null,
+   "unit_price": 274.14,
+   "line_total": 336369.78
+  },
+  {
+   "item_no": "3",
+   "material": "MAT-91264",
+   "description": "Copper wire",
+   "quantity": 1083.0,
+   "unit": null,
+   "unit_price": 169.31,
+   "line_total": 183362.73
+  },
+  {
+   "item_no": "4",
+   "material": "P-41447",
+   "description": "Hydraulic hose",
+   "quantity": 1399.0,
+   "unit": null,
+   "unit_price": 757.72,
+   "line_total": 1060050.28
+  },
+  {
+   "item_no": "5",
+   "material": "MAT-64422",
+   "description": "Hydraulic hose",
+   "quantity": 227.0,
+   "unit": null,
+   "unit_price": 840.08,
+   "line_total": 190698.16
+  },
+  {
+   "item_no": "6",
+   "material": "MAT-62176",
+   "description": "Control panel",
+   "quantity": 1058.0,
+   "unit": null,
+   "unit_price": 60.96,
+   "line_total": 64495.68
+  }
+ ]
+}

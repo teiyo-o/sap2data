@@ -1,0 +1,39 @@
+{
+ "document_number": "RE26/088794",
+ "document_type": "INVOICE",
+ "document_date": "2026-04-20",
+ "vendor_id": "674291",
+ "currency": "USD",
+ "net_total": 901105.24,
+ "tax_amount": 171210.0,
+ "gross_total": 1072315.24,
+ "items": [
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Maintenance service",
+   "quantity": 1178.0,
+   "unit": null,
+   "unit_price": 463.73,
+   "line_total": 546273.94
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Control panel",
+   "quantity": 687.0,
+   "unit": null,
+   "unit_price": 108.0,
+   "line_total": 74196.0
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hex bolt M8",
+   "quantity": 990.0,
+   "unit": null,
+   "unit_price": 283.47,
+   "line_total": 280635.3
+  }
+ ]
+}

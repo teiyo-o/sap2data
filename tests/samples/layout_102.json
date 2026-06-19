@@ -1,0 +1,39 @@
+{
+ "document_number": "PO-079285",
+ "document_type": "PURCHASE_ORDER",
+ "document_date": "2026-11-13",
+ "vendor_id": null,
+ "currency": "USD",
+ "net_total": 448486.63,
+ "tax_amount": null,
+ "gross_total": null,
+ "items": [
+  {
+   "item_no": "10",
+   "material": null,
+   "description": "Copper wire",
+   "quantity": 753.0,
+   "unit": "KG",
+   "unit_price": 248.79,
+   "line_total": 187338.87
+  },
+  {
+   "item_no": "20",
+   "material": null,
+   "description": "Safety valve",
+   "quantity": 296.0,
+   "unit": "PC",
+   "unit_price": 369.05,
+   "line_total": 109238.8
+  },
+  {
+   "item_no": "30",
+   "material": null,
+   "description": "Hex bolt M8",
+   "quantity": 464.0,
+   "unit": "PC",
+   "unit_price": 327.39,
+   "line_total": 151908.96
+  }
+ ]
+}

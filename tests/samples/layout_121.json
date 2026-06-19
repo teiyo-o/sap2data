@@ -1,0 +1,57 @@
+{
+ "document_number": "RE26/045800",
+ "document_type": "INVOICE",
+ "document_date": "2026-03-13",
+ "vendor_id": "V-25912",
+ "currency": "GBP",
+ "net_total": null,
+ "tax_amount": null,
+ "gross_total": 2700934.86,
+ "items": [
+  {
+   "item_no": "1",
+   "material": null,
+   "description": "Hydraulic hose zinc plated, food grade",
+   "quantity": 1458.0,
+   "unit": null,
+   "unit_price": 899.62,
+   "line_total": 1311645.96
+  },
+  {
+   "item_no": "2",
+   "material": null,
+   "description": "Paint, grey",
+   "quantity": 1414.0,
+   "unit": null,
+   "unit_price": 809.27,
+   "line_total": 1144307.78
+  },
+  {
+   "item_no": "3",
+   "material": null,
+   "description": "Paint, grey zinc plated, food grade",
+   "quantity": 438.0,
+   "unit": null,
+   "unit_price": 189.78,
+   "line_total": 83123.64
+  },
+  {
+   "item_no": "4",
+   "material": null,
+   "description": "Bearing 6204",
+   "quantity": 1295.0,
+   "unit": null,
+   "unit_price": 14.72,
+   "line_total": 19062.4
+  },
+  {
+   "item_no": "5",
+   "material": null,
+   "description": "Maintenance service zinc plated, food grade",
+   "quantity": 412.0,
+   "unit": null,
+   "unit_price": 346.59,
+   "line_total": 142795.08
+  }
+ ]
+}

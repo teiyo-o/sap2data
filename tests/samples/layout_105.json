@@ -1,0 +1,57 @@
+{
+ "document_number": "4500047874",
+ "document_type": "PURCHASE_ORDER",
+ "document_date": "2026-08-22",
+ "vendor_id": null,
+ "currency": "EUR",
+ "net_total": 920672.84,
+ "tax_amount": null,
+ "gross_total": null,
+ "items": [
+  {
+   "item_no": null,
+   "material": "AX-68599",
+   "description": "Soupape de sécurité",
+   "quantity": 796.0,
+   "unit": "M",
+   "unit_price": 244.62,
+   "line_total": 194717.52
+  },
+  {
+   "item_no": null,
+   "material": "P-16574",
+   "description": "Boulon M8",
+   "quantity": 988.0,
+   "unit": "H",
+   "unit_price": 40.56,
+   "line_total": 40073.28
+  },
+  {
+   "item_no": null,
+   "material": "AX-42705",
+   "description": "Roulement 6204",
+   "quantity": 198.0,
+   "unit": "H",
+   "unit_price": 317.17,
+   "line_total": 62799.66
+  },
+  {
+   "item_no": null,
+   "material": "MAT-56372",
+   "description": "Boulon M8",
+   "quantity": 450.0,
+   "unit": "H",
+   "unit_price": 733.12,
+   "line_total": 329904.0
+  },
+  {
+   "item_no": null,
+   "material": "P-59254",
+   "description": "Soupape de sécurité",
+   "quantity": 407.0,
+   "unit": "M",
+   "unit_price": 720.34,
+   "line_total": 293178.38
+  }
+ ]
+}

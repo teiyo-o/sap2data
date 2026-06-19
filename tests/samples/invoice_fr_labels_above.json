@@ -1,0 +1,66 @@
+{
+ "document_number": "RE26/026496",
+ "document_type": "INVOICE",
+ "document_date": "2026-02-24",
+ "vendor_id": "805799",
+ "currency": "EUR",
+ "net_total": 2439711.51,
+ "tax_amount": 463545.19,
+ "gross_total": 2903256.7,
+ "items": [
+  {
+   "item_no": "1",
+   "material": null,
+   "description": "Roulement 6204 galvanisé, qualité alimentaire",
+   "quantity": 17.0,
+   "unit": "KG",
+   "unit_price": 100.36,
+   "line_total": 1706.12
+  },
+  {
+   "item_no": "2",
+   "material": null,
+   "description": "Roulement 6204",
+   "quantity": 1197.0,
+   "unit": "PCE",
+   "unit_price": 738.18,
+   "line_total": 883601.46
+  },
+  {
+   "item_no": "3",
+   "material": null,
+   "description": "Roulement 6204 galvanisé, qualité alimentaire",
+   "quantity": 1193.0,
+   "unit": "M",
+   "unit_price": 832.99,
+   "line_total": 993757.07
+  },
+  {
+   "item_no": "4",
+   "material": null,
+   "description": "Entretien annuel",
+   "quantity": 1241.0,
+   "unit": "M",
+   "unit_price": 101.6,
+   "line_total": 126085.6
+  },
+  {
+   "item_no": "5",
+   "material": null,
+   "description": "Entretien annuel galvanisé, qualité alimentaire",
+   "quantity": 431.0,
+   "unit": "H",
+   "unit_price": 732.56,
+   "line_total": 315733.36
+  },
+  {
+   "item_no": "6",
+   "material": null,
+   "description": "Boulon M8",
+   "quantity": 190.0,
+   "unit": "M",
+   "unit_price": 625.41,
+   "line_total": 118827.9
+  }
+ ]
+}

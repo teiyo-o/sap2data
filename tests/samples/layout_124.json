@@ -1,0 +1,57 @@
+{
+ "document_number": "PO-025810",
+ "document_type": "PURCHASE_ORDER",
+ "document_date": "2026-12-15",
+ "vendor_id": null,
+ "currency": "EUR",
+ "net_total": 3267109.52,
+ "tax_amount": 620750.81,
+ "gross_total": 3887860.33,
+ "items": [
+  {
+   "item_no": "10",
+   "material": "P-39516",
+   "description": "Roulement 6204",
+   "quantity": 983.0,
+   "unit": null,
+   "unit_price": 354.49,
+   "line_total": 348463.67
+  },
+  {
+   "item_no": "20",
+   "material": "P-45714",
+   "description": "Roulement 6204",
+   "quantity": 984.0,
+   "unit": null,
+   "unit_price": 308.7,
+   "line_total": 303760.8
+  },
+  {
+   "item_no": "30",
+   "material": "P-76636",
+   "description": "Boulon M8",
+   "quantity": 1409.0,
+   "unit": null,
+   "unit_price": 435.35,
+   "line_total": 613408.15
+  },
+  {
+   "item_no": "40",
+   "material": "MAT-60778",
+   "description": "Roulement 6204",
+   "quantity": 1475.0,
+   "unit": null,
+   "unit_price": 628.06,
+   "line_total": 926388.5
+  },
+  {
+   "item_no": "50",
+   "material": "AX-87526",
+   "description": "Roulement 6204",
+   "quantity": 1464.0,
+   "unit": null,
+   "unit_price": 734.35,
+   "line_total": 1075088.4
+  }
+ ]
+}

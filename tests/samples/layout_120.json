@@ -1,0 +1,30 @@
+{
+ "document_number": "INV-2026-84121",
+ "document_type": "INVOICE",
+ "document_date": "2026-07-13",
+ "vendor_id": null,
+ "currency": "GBP",
+ "net_total": 527059.88,
+ "tax_amount": 100141.38,
+ "gross_total": 627201.26,
+ "items": [
+  {
+   "item_no": null,
+   "material": "AX-29944",
+   "description": "Hex bolt M8 zinc plated, food grade",
+   "quantity": 643.0,
+   "unit": "PC",
+   "unit_price": 465.92,
+   "line_total": 299586.56
+  },
+  {
+   "item_no": null,
+   "material": "MAT-74061",
+   "description": "Hex bolt M8",
+   "quantity": 267.0,
+   "unit": "PC",
+   "unit_price": 851.96,
+   "line_total": 227473.32
+  }
+ ]
+}

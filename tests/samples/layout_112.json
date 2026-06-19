@@ -1,0 +1,57 @@
+{
+ "document_number": "4500022259",
+ "document_type": "PURCHASE_ORDER",
+ "document_date": "2026-05-27",
+ "vendor_id": null,
+ "currency": "EUR",
+ "net_total": 641494.79,
+ "tax_amount": null,
+ "gross_total": null,
+ "items": [
+  {
+   "item_no": null,
+   "material": "MAT-78906",
+   "description": "Fil de cuivre",
+   "quantity": 690.0,
+   "unit": "M",
+   "unit_price": 295.35,
+   "line_total": 203791.5
+  },
+  {
+   "item_no": null,
+   "material": "P-22818",
+   "description": "Roulement 6204",
+   "quantity": 205.0,
+   "unit": "M",
+   "unit_price": 31.29,
+   "line_total": 6414.45
+  },
+  {
+   "item_no": null,
+   "material": "MAT-61331",
+   "description": "Roulement 6204",
+   "quantity": 386.0,
+   "unit": "H",
+   "unit_price": 645.87,
+   "line_total": 249305.82
+  },
+  {
+   "item_no": null,
+   "material": "P-52021",
+   "description": "Boulon M8",
+   "quantity": 1443.0,
+   "unit": "M",
+   "unit_price": 96.7,
+   "line_total": 139538.1
+  },
+  {
+   "item_no": null,
+   "material": "MAT-85789",
+   "description": "Soupape de sécurité",
+   "quantity": 74.0,
+   "unit": "PCE",
+   "unit_price": 573.58,
+   "line_total": 42444.92
+  }
+ ]
+}

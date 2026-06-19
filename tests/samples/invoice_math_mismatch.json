@@ -1,0 +1,48 @@
+{
+ "document_number": "RE26/077302",
+ "document_type": "INVOICE",
+ "document_date": "2026-11-24",
+ "vendor_id": "V-11617",
+ "currency": "CAD",
+ "net_total": 2236252.14,
+ "tax_amount": 424887.91,
+ "gross_total": 2661390.05,
+ "items": [
+  {
+   "item_no": "1",
+   "material": "P-6336",
+   "description": "Copper wire",
+   "quantity": 1073.0,
+   "unit": null,
+   "unit_price": 387.62,
+   "line_total": 415916.26
+  },
+  {
+   "item_no": "2",
+   "material": "AX-11146",
+   "description": "Copper wire",
+   "quantity": 1426.0,
+   "unit": null,
+   "unit_price": 711.3,
+   "line_total": 1014313.8
+  },
+  {
+   "item_no": "3",
+   "material": "P-8216",
+   "description": "Copper wire",
+   "quantity": 1071.0,
+   "unit": null,
+   "unit_price": 598.64,
+   "line_total": 641143.44
+  },
+  {
+   "item_no": "4",
+   "material": "MAT-73279",
+   "description": "Hex bolt M8",
+   "quantity": 1259.0,
+   "unit": null,
+   "unit_price": 130.96,
+   "line_total": 164878.64
+  }
+ ]
+}

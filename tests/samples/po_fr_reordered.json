@@ -1,0 +1,84 @@
+{
+ "document_number": "PO-092522",
+ "document_type": "PURCHASE_ORDER",
+ "document_date": "2026-05-13",
+ "vendor_id": "V-32156",
+ "currency": "EUR",
+ "net_total": 2159208.46,
+ "tax_amount": null,
+ "gross_total": null,
+ "items": [
+  {
+   "item_no": null,
+   "material": "P-45118",
+   "description": "Fil de cuivre",
+   "quantity": 923.0,
+   "unit": "M",
+   "unit_price": 35.81,
+   "line_total": 33052.63
+  },
+  {
+   "item_no": null,
+   "material": "AX-99830",
+   "description": "Armoire électrique",
+   "quantity": 193.0,
+   "unit": "M",
+   "unit_price": 352.05,
+   "line_total": 67945.65
+  },
+  {
+   "item_no": null,
+   "material": "MAT-79812",
+   "description": "Soupape de sécurité",
+   "quantity": 1132.0,
+   "unit": "H",
+   "unit_price": 561.21,
+   "line_total": 635289.72
+  },
+  {
+   "item_no": null,
+   "material": "AX-39063",
+   "description": "Roulement 6204",
+   "quantity": 1260.0,
+   "unit": "KG",
+   "unit_price": 318.03,
+   "line_total": 400717.8
+  },
+  {
+   "item_no": null,
+   "material": "P-79224",
+   "description": "Soupape de sécurité",
+   "quantity": 729.0,
+   "unit": "M",
+   "unit_price": 201.35,
+   "line_total": 146784.15
+  },
+  {
+   "item_no": null,
+   "material": "P-32506",
+   "description": "Tuyau hydraulique",
+   "quantity": 1394.0,
+   "unit": "KG",
+   "unit_price": 304.98,
+   "line_total": 425142.12
+  },
+  {
+   "item_no": null,
+   "material": "MAT-90595",
+   "description": "Armoire électrique",
+   "quantity": 556.0,
+   "unit": "M",
+   "unit_price": 660.33,
+   "line_total": 367143.48
+  },
+  {
+   "item_no": null,
+   "material": "MAT-14063",
+   "description": "Fil de cuivre",
+   "quantity": 441.0,
+   "unit": "KG",
+   "unit_price": 188.51,
+   "line_total": 83132.91
+  }
+ ]
+}

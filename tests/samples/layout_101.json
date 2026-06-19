@@ -1,0 +1,84 @@
+{
+ "document_number": "4500045737",
+ "document_type": "PURCHASE_ORDER",
+ "document_date": "2026-11-19",
+ "vendor_id": "V-10364",
+ "currency": "CAD",
+ "net_total": 2484935.32,
+ "tax_amount": null,
+ "gross_total": null,
+ "items": [
+  {
+   "item_no": "10",
+   "material": "P-66454",
+   "description": "Copper wire zinc plated, food grade",
+   "quantity": 1356.0,
+   "unit": "M",
+   "unit_price": 13.91,
+   "line_total": 18861.96
+  },
+  {
+   "item_no": "20",
+   "material": "P-14807",
+   "description": "Hex bolt M8",
+   "quantity": 542.0,
+   "unit": "HR",
+   "unit_price": 203.79,
+   "line_total": 110454.18
+  },
+  {
+   "item_no": "30",
+   "material": "AX-66152",
+   "description": "Copper wire zinc plated, food grade",
+   "quantity": 979.0,
+   "unit": "M",
+   "unit_price": 499.04,
+   "line_total": 488560.16
+  },
+  {
+   "item_no": "40",
+   "material": "P-72057",
+   "description": "Control panel",
+   "quantity": 104.0,
+   "unit": "PC",
+   "unit_price": 851.68,
+   "line_total": 88574.72
+  },
+  {
+   "item_no": "50",
+   "material": "AX-40880",
+   "description": "Hex bolt M8 zinc plated, food grade",
+   "quantity": 580.0,
+   "unit": "KG",
+   "unit_price": 823.75,
+   "line_total": 477775.0
+  },
+  {
+   "item_no": "60",
+   "material": "AX-55697",
+   "description": "Copper wire",
+   "quantity": 1370.0,
+   "unit": "EA",
+   "unit_price": 377.44,
+   "line_total": 517092.8
+  },
+  {
+   "item_no": "70",
+   "material": "AX-95016",
+   "description": "Paint, grey zinc plated, food grade",
+   "quantity": 424.0,
+   "unit": "PC",
+   "unit_price": 842.46,
+   "line_total": 357203.04
+  },
+  {
+   "item_no": "80",
+   "material": "P-72445",
+   "description": "Hex bolt M8",
+   "quantity": 1474.0,
+   "unit": "M",
+   "unit_price": 289.29,
+   "line_total": 426413.46
+  }
+ ]
+}

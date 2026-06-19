@@ -1,0 +1,120 @@
+{
+ "document_number": "00024722",
+ "document_type": "INVOICE",
+ "document_date": "2026-12-28",
+ "vendor_id": "839076",
+ "currency": "EUR",
+ "net_total": 3492386.09,
+ "tax_amount": 663553.36,
+ "gross_total": 4155939.45,
+ "items": [
+  {
+   "item_no": null,
+   "material": "AX-88501",
+   "description": "Copper wire zinc plated, food grade",
+   "quantity": 817.0,
+   "unit": null,
+   "unit_price": 623.4,
+   "line_total": 509317.8
+  },
+  {
+   "item_no": null,
+   "material": "P-58279",
+   "description": "Maintenance service",
+   "quantity": 362.0,
+   "unit": null,
+   "unit_price": 425.03,
+   "line_total": 153860.86
+  },
+  {
+   "item_no": null,
+   "material": "MAT-87471",
+   "description": "Safety valve zinc plated, food grade",
+   "quantity": 921.0,
+   "unit": null,
+   "unit_price": 671.98,
+   "line_total": 618893.58
+  },
+  {
+   "item_no": null,
+   "material": "AX-48929",
+   "description": "Control panel",
+   "quantity": 1351.0,
+   "unit": null,
+   "unit_price": 79.47,
+   "line_total": 107363.97
+  },
+  {
+   "item_no": null,
+   "material": "AX-60921",
+   "description": "Control panel zinc plated, food grade",
+   "quantity": 1007.0,
+   "unit": null,
+   "unit_price": 665.87,
+   "line_total": 670531.09
+  },
+  {
+   "item_no": null,
+   "material": "P-37197",
+   "description": "Hex bolt M8",
+   "quantity": 343.0,
+   "unit": null,
+   "unit_price": 157.42,
+   "line_total": 53995.06
+  },
+  {
+   "item_no": null,
+   "material": "MAT-25187",
+   "description": "Control panel zinc plated, food grade",
+   "quantity": 410.0,
+   "unit": null,
+   "unit_price": 707.43,
+   "line_total": 290046.3
+  },
+  {
+   "item_no": null,
+   "material": "MAT-64418",
+   "description": "Maintenance service",
+   "quantity": 177.0,
+   "unit": null,
+   "unit_price": 878.49,
+   "line_total": 155492.73
+  },
+  {
+   "item_no": null,
+   "material": "AX-54120",
+   "description": "Hydraulic hose zinc plated, food grade",
+   "quantity": 639.0,
+   "unit": null,
+   "unit_price": 523.94,
+   "line_total": 334797.66
+  },
+  {
+   "item_no": null,
+   "material": "P-22102",
+   "description": "Control panel",
+   "quantity": 1186.0,
+   "unit": null,
+   "unit_price": 467.57,
+   "line_total": 554538.02
+  },
+  {
+   "item_no": null,
+   "material": "AX-77413",
+   "description": "Hex bolt M8 zinc plated, food grade",
+   "quantity": 978.0,
+   "unit": null,
+   "unit_price": 19.39,
+   "line_total": 18963.42
+  },
+  {
+   "item_no": null,
+   "material": "P-99347",
+   "description": "Maintenance service",
+   "quantity": 130.0,
+   "unit": null,
+   "unit_price": 189.12,
+   "line_total": 24585.6
+  }
+ ]
+}

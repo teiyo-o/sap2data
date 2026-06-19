@@ -1,0 +1,84 @@
+{
+ "document_number": "RE26/040908",
+ "document_type": "INVOICE",
+ "document_date": "2026-10-15",
+ "vendor_id": "V-11813",
+ "currency": "EUR",
+ "net_total": 2007501.79,
+ "tax_amount": 381425.34,
+ "gross_total": 2388927.13,
+ "items": [
+  {
+   "item_no": "1",
+   "material": "AX-15522",
+   "description": "Peinture grise galvanisé, qualité alimentaire",
+   "quantity": 393.0,
+   "unit": null,
+   "unit_price": 388.21,
+   "line_total": 152566.53
+  },
+  {
+   "item_no": "2",
+   "material": "P-53203",
+   "description": "Fil de cuivre",
+   "quantity": 243.0,
+   "unit": null,
+   "unit_price": 865.01,
+   "line_total": 210197.43
+  },
+  {
+   "item_no": "3",
+   "material": "MAT-41899",
+   "description": "Roulement 6204 galvanisé, qualité alimentaire",
+   "quantity": 85.0,
+   "unit": null,
+   "unit_price": 222.15,
+   "line_total": 18882.75
+  },
+  {
+   "item_no": "4",
+   "material": "P-19247",
+   "description": "Fil de cuivre",
+   "quantity": 205.0,
+   "unit": null,
+   "unit_price": 245.31,
+   "line_total": 50288.55
+  },
+  {
+   "item_no": "5",
+   "material": "MAT-53058",
+   "description": "Boulon M8 galvanisé, qualité alimentaire",
+   "quantity": 201.0,
+   "unit": null,
+   "unit_price": 186.32,
+   "line_total": 37450.32
+  },
+  {
+   "item_no": "6",
+   "material": "P-76404",
+   "description": "Boulon M8",
+   "quantity": 1261.0,
+   "unit": null,
+   "unit_price": 110.44,
+   "line_total": 139264.84
+  },
+  {
+   "item_no": "7",
+   "material": "AX-27355",
+   "description": "Roulement 6204 galvanisé, qualité alimentaire",
+   "quantity": 1451.0,
+   "unit": null,
+   "unit_price": 861.47,
+   "line_total": 1249992.97
+  },
+  {
+   "item_no": "8",
+   "material": "AX-9014",
+   "description": "Soupape de sécurité",
+   "quantity": 470.0,
+   "unit": null,
+   "unit_price": 316.72,
+   "line_total": 148858.4
+  }
+ ]
+}

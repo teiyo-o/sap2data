@@ -1,0 +1,30 @@
+{
+ "document_number": "4500084537",
+ "document_type": "PURCHASE_ORDER",
+ "document_date": "2026-05-23",
+ "vendor_id": null,
+ "currency": "EUR",
+ "net_total": 118096.85,
+ "tax_amount": 22438.4,
+ "gross_total": 140535.25,
+ "items": [
+  {
+   "item_no": "10",
+   "material": "AX-74271",
+   "description": "Roulement 6204 galvanisé, qualité alimentaire",
+   "quantity": 174.0,
+   "unit": "M",
+   "unit_price": 593.15,
+   "line_total": 103208.1
+  },
+  {
+   "item_no": "20",
+   "material": "MAT-99465",
+   "description": "Roulement 6204",
+   "quantity": 1075.0,
+   "unit": "PCE",
+   "unit_price": 13.85,
+   "line_total": 14888.75
+  }
+ ]
+}

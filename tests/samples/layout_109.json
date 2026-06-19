@@ -1,0 +1,282 @@
+{
+ "document_number": "RE26/095288",
+ "document_type": "INVOICE",
+ "document_date": "2026-01-19",
+ "vendor_id": "V-87828",
+ "currency": "EUR",
+ "net_total": 10388318.88,
+ "tax_amount": 1973780.59,
+ "gross_total": 12362099.47,
+ "items": [
+  {
+   "item_no": null,
+   "material": "MAT-47560",
+   "description": "Fil de cuivre galvanisé, qualité alimentaire",
+   "quantity": 510.0,
+   "unit": "KG",
+   "unit_price": 857.91,
+   "line_total": 437534.1
+  },
+  {
+   "item_no": null,
+   "material": "AX-62513",
+   "description": "Entretien annuel",
+   "quantity": 1437.0,
+   "unit": "KG",
+   "unit_price": 284.06,
+   "line_total": 408194.22
+  },
+  {
+   "item_no": null,
+   "material": "P-5108",
+   "description": "Peinture grise galvanisé, qualité alimentaire",
+   "quantity": 1318.0,
+   "unit": "H",
+   "unit_price": 176.77,
+   "line_total": 232982.86
+  },
+  {
+   "item_no": null,
+   "material": "P-46268",
+   "description": "Peinture grise",
+   "quantity": 704.0,
+   "unit": "M",
+   "unit_price": 509.09,
+   "line_total": 358399.36
+  },
+  {
+   "item_no": null,
+   "material": "P-78743",
+   "description": "Armoire électrique galvanisé, qualité alimentaire",
+   "quantity": 757.0,
+   "unit": "H",
+   "unit_price": 8.65,
+   "line_total": 6548.05
+  },
+  {
+   "item_no": null,
+   "material": "MAT-41125",
+   "description": "Tuyau hydraulique",
+   "quantity": 782.0,
+   "unit": "M",
+   "unit_price": 233.89,
+   "line_total": 182901.98
+  },
+  {
+   "item_no": null,
+   "material": "MAT-69494",
+   "description": "Boulon M8 galvanisé, qualité alimentaire",
+   "quantity": 1005.0,
+   "unit": "KG",
+   "unit_price": 141.04,
+   "line_total": 141745.2
+  },
+  {
+   "item_no": null,
+   "material": "P-65372",
+   "description": "Roulement 6204",
+   "quantity": 1174.0,
+   "unit": "PCE",
+   "unit_price": 314.12,
+   "line_total": 368776.88
+  },
+  {
+   "item_no": null,
+   "material": "MAT-95970",
+   "description": "Roulement 6204 galvanisé, qualité alimentaire",
+   "quantity": 1285.0,
+   "unit": "KG",
+   "unit_price": 693.06,
+   "line_total": 890582.1
+  },
+  {
+   "item_no": null,
+   "material": "MAT-24130",
+   "description": "Roulement 6204",
+   "quantity": 424.0,
+   "unit": "M",
+   "unit_price": 565.56,
+   "line_total": 239797.44
+  },
+  {
+   "item_no": null,
+   "material": "AX-96264",
+   "description": "Fil de cuivre galvanisé, qualité alimentaire",
+   "quantity": 1165.0,
+   "unit": "M",
+   "unit_price": 344.41,
+   "line_total": 401237.65
+  },
+  {
+   "item_no": null,
+   "material": "MAT-40298",
+   "description": "Tuyau hydraulique",
+   "quantity": 1264.0,
+   "unit": "PCE",
+   "unit_price": 311.67,
+   "line_total": 393950.88
+  },
+  {
+   "item_no": null,
+   "material": "P-7648",
+   "description": "Tuyau hydraulique galvanisé, qualité alimentaire",
+   "quantity": 941.0,
+   "unit": "M",
+   "unit_price": 504.41,
+   "line_total": 474649.81
+  },
+  {
+   "item_no": null,
+   "material": "MAT-8823",
+   "description": "Tuyau hydraulique",
+   "quantity": 1111.0,
+   "unit": "PCE",
+   "unit_price": 22.08,
+   "line_total": 24530.88
+  },
+  {
+   "item_no": null,
+   "material": "AX-47546",
+   "description": "Soupape de sécurité galvanisé, qualité alimentaire",
+   "quantity": 838.0,
+   "unit": "PCE",
+   "unit_price": 369.13,
+   "line_total": 309330.94
+  },
+  {
+   "item_no": null,
+   "material": "P-61754",
+   "description": "Entretien annuel",
+   "quantity": 331.0,
+   "unit": "H",
+   "unit_price": 388.92,
+   "line_total": 128732.52
+  },
+  {
+   "item_no": null,
+   "material": "MAT-35237",
+   "description": "Peinture grise galvanisé, qualité alimentaire",
+   "quantity": 174.0,
+   "unit": "M",
+   "unit_price": 336.1,
+   "line_total": 58481.4
+  },
+  {
+   "item_no": null,
+   "material": "MAT-52033",
+   "description": "Peinture grise",
+   "quantity": 344.0,
+   "unit": "H",
+   "unit_price": 263.67,
+   "line_total": 90702.48
+  },
+  {
+   "item_no": null,
+   "material": "P-49595",
+   "description": "Fil de cuivre galvanisé, qualité alimentaire",
+   "quantity": 996.0,
+   "unit": "KG",
+   "unit_price": 433.12,
+   "line_total": 431387.52
+  },
+  {
+   "item_no": null,
+   "material": "P-22344",
+   "description": "Soupape de sécurité",
+   "quantity": 249.0,
+   "unit": "PCE",
+   "unit_price": 310.65,
+   "line_total": 77351.85
+  },
+  {
+   "item_no": null,
+   "material": "P-71145",
+   "description": "Soupape de sécurité galvanisé, qualité alimentaire",
+   "quantity": 188.0,
+   "unit": "H",
+   "unit_price": 822.07,
+   "line_total": 154549.16
+  },
+  {
+   "item_no": null,
+   "material": "AX-25173",
+   "description": "Tuyau hydraulique",
+   "quantity": 1039.0,
+   "unit": "PCE",
+   "unit_price": 605.32,
+   "line_total": 628927.48
+  },
+  {
+   "item_no": null,
+   "material": "MAT-53177",
+   "description": "Fil de cuivre galvanisé, qualité alimentaire",
+   "quantity": 785.0,
+   "unit": "KG",
+   "unit_price": 499.91,
+   "line_total": 392429.35
+  },
+  {
+   "item_no": null,
+   "material": "AX-51085",
+   "description": "Roulement 6204",
+   "quantity": 832.0,
+   "unit": "M",
+   "unit_price": 856.38,
+   "line_total": 712508.16
+  },
+  {
+   "item_no": null,
+   "material": "P-17019",
+   "description": "Boulon M8 galvanisé, qualité alimentaire",
+   "quantity": 514.0,
+   "unit": "M",
+   "unit_price": 710.78,
+   "line_total": 365340.92
+  },
+  {
+   "item_no": null,
+   "material": "AX-5935",
+   "description": "Soupape de sécurité",
+   "quantity": 1074.0,
+   "unit": "PCE",
+   "unit_price": 575.41,
+   "line_total": 617990.34
+  },
+  {
+   "item_no": null,
+   "material": "P-5473",
+   "description": "Boulon M8 galvanisé, qualité alimentaire",
+   "quantity": 1492.0,
+   "unit": "H",
+   "unit_price": 575.9,
+   "line_total": 859242.8
+  },
+  {
+   "item_no": null,
+   "material": "AX-12550",
+   "description": "Entretien annuel",
+   "quantity": 916.0,
+   "unit": "H",
+   "unit_price": 550.56,
+   "line_total": 504312.96
+  },
+  {
+   "item_no": null,
+   "material": "AX-31140",
+   "description": "Tuyau hydraulique galvanisé, qualité alimentaire",
+   "quantity": 531.0,
+   "unit": "KG",
+   "unit_price": 511.14,
+   "line_total": 271415.34
+  },
+  {
+   "item_no": null,
+   "material": "MAT-74642",
+   "description": "Armoire électrique",
+   "quantity": 575.0,
+   "unit": "PCE",
+   "unit_price": 389.19,
+   "line_total": 223784.25
+  }
+ ]
+}

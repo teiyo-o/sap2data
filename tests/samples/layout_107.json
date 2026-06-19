@@ -1,0 +1,30 @@
+{
+ "document_number": "PO-059459",
+ "document_type": "PURCHASE_ORDER",
+ "document_date": "2026-05-24",
+ "vendor_id": null,
+ "currency": "GBP",
+ "net_total": 474905.12,
+ "tax_amount": 90231.97,
+ "gross_total": 565137.09,
+ "items": [
+  {
+   "item_no": "10",
+   "material": "P-60558",
+   "description": "Safety valve zinc plated, food grade",
+   "quantity": 1210.0,
+   "unit": "KG",
+   "unit_price": 340.31,
+   "line_total": 411775.1
+  },
+  {
+   "item_no": "20",
+   "material": "MAT-61169",
+   "description": "Control panel",
+   "quantity": 129.0,
+   "unit": "M",
+   "unit_price": 489.38,
+   "line_total": 63130.02
+  }
+ ]
+}

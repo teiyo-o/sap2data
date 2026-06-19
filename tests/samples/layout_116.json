@@ -1,0 +1,30 @@
+{
+ "document_number": "INV-2026-94234",
+ "document_type": "INVOICE",
+ "document_date": "2026-08-16",
+ "vendor_id": "V-80852",
+ "currency": "EUR",
+ "net_total": null,
+ "tax_amount": null,
+ "gross_total": 446381.8,
+ "items": [
+  {
+   "item_no": "1",
+   "material": null,
+   "description": "Fil de cuivre",
+   "quantity": 300.0,
+   "unit": "H",
+   "unit_price": 90.77,
+   "line_total": 27231.0
+  },
+  {
+   "item_no": "2",
+   "material": null,
+   "description": "Roulement 6204",
+   "quantity": 740.0,
+   "unit": "H",
+   "unit_price": 566.42,
+   "line_total": 419150.8
+  }
+ ]
+}

@@ -1,0 +1,57 @@
+{
+ "document_number": "RE26/096868",
+ "document_type": "INVOICE",
+ "document_date": "2026-02-16",
+ "vendor_id": "V-54001",
+ "currency": "EUR",
+ "net_total": null,
+ "tax_amount": null,
+ "gross_total": 1338378.04,
+ "items": [
+  {
+   "item_no": null,
+   "material": "P-21595",
+   "description": "Maintenance service",
+   "quantity": 772.0,
+   "unit": null,
+   "unit_price": 195.85,
+   "line_total": 151196.2
+  },
+  {
+   "item_no": null,
+   "material": "MAT-37038",
+   "description": "Hydraulic hose",
+   "quantity": 1282.0,
+   "unit": null,
+   "unit_price": 336.27,
+   "line_total": 431098.14
+  },
+  {
+   "item_no": null,
+   "material": "P-78972",
+   "description": "Control panel",
+   "quantity": 359.0,
+   "unit": null,
+   "unit_price": 329.08,
+   "line_total": 118139.72
+  },
+  {
+   "item_no": null,
+   "material": "P-55784",
+   "description": "Paint, grey",
+   "quantity": 2.0,
+   "unit": null,
+   "unit_price": 245.45,
+   "line_total": 490.9
+  },
+  {
+   "item_no": null,
+   "material": "AX-42944",
+   "description": "Safety valve",
+   "quantity": 867.0,
+   "unit": null,
+   "unit_price": 735.24,
+   "line_total": 637453.08
+  }
+ ]
+}

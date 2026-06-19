@@ -1,0 +1,84 @@
+{
+ "document_number": "PO-001844",
+ "document_type": "PURCHASE_ORDER",
+ "document_date": "2026-05-28",
+ "vendor_id": "V-79682",
+ "currency": "CAD",
+ "net_total": 2829564.49,
+ "tax_amount": 537617.25,
+ "gross_total": 3367181.74,
+ "items": [
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Maintenance service",
+   "quantity": 261.0,
+   "unit": "HR",
+   "unit_price": 615.16,
+   "line_total": 160556.76
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hex bolt M8",
+   "quantity": 188.0,
+   "unit": "PC",
+   "unit_price": 77.32,
+   "line_total": 14536.16
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Paint, grey",
+   "quantity": 1304.0,
+   "unit": "HR",
+   "unit_price": 50.8,
+   "line_total": 66243.2
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Paint, grey",
+   "quantity": 638.0,
+   "unit": "KG",
+   "unit_price": 510.82,
+   "line_total": 325903.16
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Control panel",
+   "quantity": 431.0,
+   "unit": "KG",
+   "unit_price": 813.32,
+   "line_total": 350540.92
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Maintenance service",
+   "quantity": 515.0,
+   "unit": "PC",
+   "unit_price": 69.79,
+   "line_total": 35941.85
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hydraulic hose",
+   "quantity": 1206.0,
+   "unit": "KG",
+   "unit_price": 811.2,
+   "line_total": 978307.2
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hex bolt M8",
+   "quantity": 1223.0,
+   "unit": "PC",
+   "unit_price": 733.88,
+   "line_total": 897535.24
+  }
+ ]
+}

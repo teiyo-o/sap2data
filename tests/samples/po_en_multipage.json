@@ -1,0 +1,552 @@
+{
+ "document_number": "PO-024133",
+ "document_type": "PURCHASE_ORDER",
+ "document_date": "2026-09-27",
+ "vendor_id": "464154",
+ "currency": "CAD",
+ "net_total": 22026625.81,
+ "tax_amount": 4185058.9,
+ "gross_total": 26211684.71,
+ "items": [
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Maintenance service zinc plated, food grade",
+   "quantity": 341.0,
+   "unit": "PC",
+   "unit_price": 606.96,
+   "line_total": 206973.36
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hex bolt M8",
+   "quantity": 709.0,
+   "unit": "HR",
+   "unit_price": 321.87,
+   "line_total": 228205.83
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hex bolt M8 zinc plated, food grade",
+   "quantity": 473.0,
+   "unit": "HR",
+   "unit_price": 752.56,
+   "line_total": 355960.88
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Maintenance service",
+   "quantity": 794.0,
+   "unit": "KG",
+   "unit_price": 14.79,
+   "line_total": 11743.26
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Bearing 6204 zinc plated, food grade",
+   "quantity": 582.0,
+   "unit": "EA",
+   "unit_price": 554.18,
+   "line_total": 322532.76
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Bearing 6204",
+   "quantity": 12.0,
+   "unit": "KG",
+   "unit_price": 495.52,
+   "line_total": 5946.24
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Paint, grey zinc plated, food grade",
+   "quantity": 494.0,
+   "unit": "PC",
+   "unit_price": 717.3,
+   "line_total": 354346.2
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Control panel",
+   "quantity": 1366.0,
+   "unit": "EA",
+   "unit_price": 735.05,
+   "line_total": 1004078.3
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hydraulic hose zinc plated, food grade",
+   "quantity": 787.0,
+   "unit": "KG",
+   "unit_price": 790.32,
+   "line_total": 621981.84
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Paint, grey",
+   "quantity": 1119.0,
+   "unit": "KG",
+   "unit_price": 319.66,
+   "line_total": 357699.54
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Maintenance service zinc plated, food grade",
+   "quantity": 588.0,
+   "unit": "KG",
+   "unit_price": 447.45,
+   "line_total": 263100.6
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hex bolt M8",
+   "quantity": 277.0,
+   "unit": "HR",
+   "unit_price": 856.08,
+   "line_total": 237134.16
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Safety valve zinc plated, food grade",
+   "quantity": 1180.0,
+   "unit": "PC",
+   "unit_price": 300.84,
+   "line_total": 354991.2
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Copper wire",
+   "quantity": 1220.0,
+   "unit": "M",
+   "unit_price": 311.54,
+   "line_total": 380078.8
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Paint, grey zinc plated, food grade",
+   "quantity": 1237.0,
+   "unit": "M",
+   "unit_price": 574.87,
+   "line_total": 711114.19
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hydraulic hose",
+   "quantity": 9.0,
+   "unit": "HR",
+   "unit_price": 324.19,
+   "line_total": 2917.71
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Paint, grey zinc plated, food grade",
+   "quantity": 1407.0,
+   "unit": "M",
+   "unit_price": 604.12,
+   "line_total": 849996.84
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Paint, grey",
+   "quantity": 722.0,
+   "unit": "PC",
+   "unit_price": 817.2,
+   "line_total": 590018.4
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Bearing 6204 zinc plated, food grade",
+   "quantity": 1326.0,
+   "unit": "M",
+   "unit_price": 25.14,
+   "line_total": 33335.64
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hydraulic hose",
+   "quantity": 1354.0,
+   "unit": "KG",
+   "unit_price": 392.63,
+   "line_total": 531621.02
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Copper wire zinc plated, food grade",
+   "quantity": 794.0,
+   "unit": "M",
+   "unit_price": 493.19,
+   "line_total": 391592.86
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Copper wire",
+   "quantity": 141.0,
+   "unit": "M",
+   "unit_price": 93.4,
+   "line_total": 13169.4
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Bearing 6204 zinc plated, food grade",
+   "quantity": 277.0,
+   "unit": "M",
+   "unit_price": 217.33,
+   "line_total": 60200.41
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Maintenance service",
+   "quantity": 69.0,
+   "unit": "HR",
+   "unit_price": 610.87,
+   "line_total": 42150.03
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hydraulic hose zinc plated, food grade",
+   "quantity": 219.0,
+   "unit": "EA",
+   "unit_price": 816.9,
+   "line_total": 178901.1
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Safety valve",
+   "quantity": 1012.0,
+   "unit": "KG",
+   "unit_price": 411.87,
+   "line_total": 416812.44
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Copper wire zinc plated, food grade",
+   "quantity": 39.0,
+   "unit": "KG",
+   "unit_price": 19.38,
+   "line_total": 755.82
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Bearing 6204",
+   "quantity": 996.0,
+   "unit": "KG",
+   "unit_price": 406.67,
+   "line_total": 405043.32
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Control panel zinc plated, food grade",
+   "quantity": 1449.0,
+   "unit": "HR",
+   "unit_price": 800.43,
+   "line_total": 1159823.07
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Copper wire",
+   "quantity": 250.0,
+   "unit": "EA",
+   "unit_price": 6.89,
+   "line_total": 1722.5
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Control panel zinc plated, food grade",
+   "quantity": 58.0,
+   "unit": "HR",
+   "unit_price": 256.08,
+   "line_total": 14852.64
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Paint, grey",
+   "quantity": 493.0,
+   "unit": "EA",
+   "unit_price": 705.08,
+   "line_total": 347604.44
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Safety valve zinc plated, food grade",
+   "quantity": 933.0,
+   "unit": "KG",
+   "unit_price": 394.22,
+   "line_total": 367807.26
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hydraulic hose",
+   "quantity": 842.0,
+   "unit": "M",
+   "unit_price": 488.64,
+   "line_total": 411434.88
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hex bolt M8 zinc plated, food grade",
+   "quantity": 526.0,
+   "unit": "KG",
+   "unit_price": 586.69,
+   "line_total": 308598.94
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Copper wire",
+   "quantity": 877.0,
+   "unit": "EA",
+   "unit_price": 209.68,
+   "line_total": 183889.36
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Bearing 6204 zinc plated, food grade",
+   "quantity": 998.0,
+   "unit": "PC",
+   "unit_price": 798.14,
+   "line_total": 796543.72
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hex bolt M8",
+   "quantity": 1285.0,
+   "unit": "M",
+   "unit_price": 554.23,
+   "line_total": 712185.55
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hex bolt M8 zinc plated, food grade",
+   "quantity": 1441.0,
+   "unit": "EA",
+   "unit_price": 361.94,
+   "line_total": 521555.54
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hydraulic hose",
+   "quantity": 1219.0,
+   "unit": "PC",
+   "unit_price": 729.87,
+   "line_total": 889711.53
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hex bolt M8 zinc plated, food grade",
+   "quantity": 1146.0,
+   "unit": "HR",
+   "unit_price": 616.45,
+   "line_total": 706451.7
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hex bolt M8",
+   "quantity": 1495.0,
+   "unit": "EA",
+   "unit_price": 68.36,
+   "line_total": 102198.2
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hydraulic hose zinc plated, food grade",
+   "quantity": 1107.0,
+   "unit": "KG",
+   "unit_price": 4.64,
+   "line_total": 5136.48
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Safety valve",
+   "quantity": 1263.0,
+   "unit": "KG",
+   "unit_price": 288.34,
+   "line_total": 364173.42
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Copper wire zinc plated, food grade",
+   "quantity": 1121.0,
+   "unit": "EA",
+   "unit_price": 717.98,
+   "line_total": 804855.58
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hydraulic hose",
+   "quantity": 1127.0,
+   "unit": "M",
+   "unit_price": 224.07,
+   "line_total": 252526.89
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hydraulic hose zinc plated, food grade",
+   "quantity": 644.0,
+   "unit": "M",
+   "unit_price": 580.73,
+   "line_total": 373990.12
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Copper wire",
+   "quantity": 1500.0,
+   "unit": "KG",
+   "unit_price": 426.24,
+   "line_total": 639360.0
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Paint, grey zinc plated, food grade",
+   "quantity": 1063.0,
+   "unit": "EA",
+   "unit_price": 811.42,
+   "line_total": 862539.46
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hydraulic hose",
+   "quantity": 969.0,
+   "unit": "KG",
+   "unit_price": 840.06,
+   "line_total": 814018.14
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Paint, grey zinc plated, food grade",
+   "quantity": 564.0,
+   "unit": "KG",
+   "unit_price": 399.23,
+   "line_total": 225165.72
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Copper wire",
+   "quantity": 93.0,
+   "unit": "HR",
+   "unit_price": 316.14,
+   "line_total": 29401.02
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Paint, grey zinc plated, food grade",
+   "quantity": 304.0,
+   "unit": "KG",
+   "unit_price": 888.68,
+   "line_total": 270158.72
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Safety valve",
+   "quantity": 104.0,
+   "unit": "HR",
+   "unit_price": 232.59,
+   "line_total": 24189.36
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Hex bolt M8 zinc plated, food grade",
+   "quantity": 309.0,
+   "unit": "HR",
+   "unit_price": 687.28,
+   "line_total": 212369.52
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Bearing 6204",
+   "quantity": 429.0,
+   "unit": "M",
+   "unit_price": 399.21,
+   "line_total": 171261.09
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Bearing 6204 zinc plated, food grade",
+   "quantity": 1445.0,
+   "unit": "EA",
+   "unit_price": 564.85,
+   "line_total": 816208.25
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Safety valve",
+   "quantity": 176.0,
+   "unit": "KG",
+   "unit_price": 189.8,
+   "line_total": 33404.8
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Maintenance service zinc plated, food grade",
+   "quantity": 118.0,
+   "unit": "PC",
+   "unit_price": 540.39,
+   "line_total": 63766.02
+  },
+  {
+   "item_no": null,
+   "material": null,
+   "description": "Bearing 6204",
+   "quantity": 841.0,
+   "unit": "M",
+   "unit_price": 722.14,
+   "line_total": 607319.74
+  }
+ ]
+}

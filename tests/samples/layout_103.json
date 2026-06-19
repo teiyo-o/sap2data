@@ -1,0 +1,120 @@
+{
+ "document_number": "PO-085755",
+ "document_type": "PURCHASE_ORDER",
+ "document_date": "2026-11-15",
+ "vendor_id": "665306",
+ "currency": "EUR",
+ "net_total": 3530742.95,
+ "tax_amount": 670841.16,
+ "gross_total": 4201584.11,
+ "items": [
+  {
+   "item_no": "10",
+   "material": "P-95799",
+   "description": "Peinture grise",
+   "quantity": 1014.0,
+   "unit": "H",
+   "unit_price": 642.76,
+   "line_total": 651758.64
+  },
+  {
+   "item_no": "20",
+   "material": "AX-88161",
+   "description": "Soupape de sécurité",
+   "quantity": 163.0,
+   "unit": "KG",
+   "unit_price": 75.83,
+   "line_total": 12360.29
+  },
+  {
+   "item_no": "30",
+   "material": "AX-98365",
+   "description": "Peinture grise",
+   "quantity": 338.0,
+   "unit": "H",
+   "unit_price": 415.84,
+   "line_total": 140553.92
+  },
+  {
+   "item_no": "40",
+   "material": "AX-45924",
+   "description": "Armoire électrique",
+   "quantity": 1031.0,
+   "unit": "M",
+   "unit_price": 533.84,
+   "line_total": 550389.04
+  },
+  {
+   "item_no": "50",
+   "material": "P-19664",
+   "description": "Fil de cuivre",
+   "quantity": 217.0,
+   "unit": "PCE",
+   "unit_price": 421.13,
+   "line_total": 91385.21
+  },
+  {
+   "item_no": "60",
+   "material": "AX-54177",
+   "description": "Peinture grise",
+   "quantity": 912.0,
+   "unit": "M",
+   "unit_price": 745.79,
+   "line_total": 680160.48
+  },
+  {
+   "item_no": "70",
+   "material": "P-1305",
+   "description": "Boulon M8",
+   "quantity": 1425.0,
+   "unit": "M",
+   "unit_price": 63.22,
+   "line_total": 90088.5
+  },
+  {
+   "item_no": "80",
+   "material": "P-67393",
+   "description": "Tuyau hydraulique",
+   "quantity": 997.0,
+   "unit": "KG",
+   "unit_price": 581.33,
+   "line_total": 579586.01
+  },
+  {
+   "item_no": "90",
+   "material": "AX-7032",
+   "description": "Peinture grise",
+   "quantity": 34.0,
+   "unit": "PCE",
+   "unit_price": 709.18,
+   "line_total": 24112.12
+  },
+  {
+   "item_no": "100",
+   "material": "P-69130",
+   "description": "Roulement 6204",
+   "quantity": 727.0,
+   "unit": "KG",
+   "unit_price": 48.28,
+   "line_total": 35099.56
+  },
+  {
+   "item_no": "110",
+   "material": "P-7027",
+   "description": "Boulon M8",
+   "quantity": 191.0,
+   "unit": "PCE",
+   "unit_price": 275.62,
+   "line_total": 52643.42
+  },
+  {
+   "item_no": "120",
+   "material": "AX-6617",
+   "description": "Entretien annuel",
+   "quantity": 784.0,
+   "unit": "KG",
+   "unit_price": 794.14,
+   "line_total": 622605.76
+  }
+ ]
+}

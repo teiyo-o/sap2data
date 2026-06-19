@@ -1,0 +1,57 @@
+{
+ "document_number": "INV-2026-55264",
+ "document_type": "INVOICE",
+ "document_date": "2026-02-19",
+ "vendor_id": "V-76127",
+ "currency": "EUR",
+ "net_total": 1965770.1,
+ "tax_amount": 373496.32,
+ "gross_total": 2339266.42,
+ "items": [
+  {
+   "item_no": "1",
+   "material": null,
+   "description": "Soupape de sécurité galvanisé, qualité alimentaire",
+   "quantity": 444.0,
+   "unit": "KG",
+   "unit_price": 751.16,
+   "line_total": 333515.04
+  },
+  {
+   "item_no": "2",
+   "material": null,
+   "description": "Fil de cuivre",
+   "quantity": 895.0,
+   "unit": "M",
+   "unit_price": 343.36,
+   "line_total": 307307.2
+  },
+  {
+   "item_no": "3",
+   "material": null,
+   "description": "Fil de cuivre galvanisé, qualité alimentaire",
+   "quantity": 1024.0,
+   "unit": "M",
+   "unit_price": 758.82,
+   "line_total": 777031.68
+  },
+  {
+   "item_no": "4",
+   "material": null,
+   "description": "Entretien annuel",
+   "quantity": 254.0,
+   "unit": "KG",
+   "unit_price": 419.1,
+   "line_total": 106451.4
+  },
+  {
+   "item_no": "5",
+   "material": null,
+   "description": "Tuyau hydraulique galvanisé, qualité alimentaire",
+   "quantity": 1186.0,
+   "unit": "KG",
+   "unit_price": 372.23,
+   "line_total": 441464.78
+  }
+ ]
+}
