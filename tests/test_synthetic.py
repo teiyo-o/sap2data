@@ -1,0 +1,369 @@
+"""Runs only on tests/samples/ and on layouts that are made here. Never on pdfs/."""
+import difflib
+import json
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from tools.json_to_sqlite import load
+from tests.generators.generate_hard import TRICKS, make_hard, mixture
+from tests.generators.generate_synthetic import make
+from sap2data import ParseError, cli, exporter, heuristics, labels, llm_fallback, ocr, parse_documents, parse_pdf
+from sap2data.schemas import LineItem, SapDocument
+
+ROOT = Path(__file__).resolve().parent.parent
+DEV = sorted((ROOT / "tests" / "samples").glob("*.pdf"))
+HEADER = ("document_number", "document_type", "document_date", "vendor_id", "currency", "net_total", "tax_amount", "gross_total")
+MODEL = pytest.mark.skipif(llm_fallback.modelPath() is None, reason="no model file in models/")
+
+
+def check(document, want, capitals=False):
+    """Digital PDFs must be exactly right. On a scan, texts may differ a little ("O" and "0", accents), but never an amount."""
+    scanned, got = document.metadata.extraction_tier == "OCR_HEURISTIC", document.model_dump()
+
+    def same(a, b):
+        if not scanned or not isinstance(a, str) or not isinstance(b, str):
+            return a == b
+        a, b = (heuristics.fold(t).replace(" ", "").replace("o", "0") for t in (a, b))
+        return difflib.SequenceMatcher(None, a, b).ratio() >= 0.9
+    wrong = [(n, want[n], got[n]) for n in HEADER if not same(want[n], got[n])]
+    assert not wrong
+    assert len(got["items"]) == len(want["items"])
+    wrong = [(n, k, a[k], b[k]) for n, (a, b) in enumerate(zip(want["items"], got["items"]), 1) for k in a if not same(a[k], b[k]) and not (capitals and k == "description" and a[k].upper() == b[k])]
+    assert not wrong
+
+
+@pytest.mark.parametrize("pdf", [p for p in DEV if p.stem != "invoice_unusual_labels"], ids=lambda p: p.stem)
+def test_dev_set(pdf):
+    document = parse_pdf(pdf, use_llm=False)
+    check(document, json.loads(pdf.with_suffix(".json").read_text(encoding="utf-8")))
+    if any(n.startswith("Not readable on the scan") for n in document.metadata.confidence_notes):  # right, but two readings differ: never VALID
+        assert document.metadata.extraction_tier == "OCR_HEURISTIC" and document.metadata.audit_status == "INCOMPLETE"
+        return
+    assert document.metadata.audit_status == ("MATH_MISMATCH" if "mismatch" in pdf.stem else "VALID")
+
+
+def test_dev_set_is_there():
+    assert len(DEV) >= 6
+
+
+@pytest.mark.parametrize("seed", range(20_000, 20_040))
+def test_layouts_that_were_never_looked_at(seed, tmp_path):
+    want = make(tmp_path / "new.pdf", seed)
+    check(parse_pdf(tmp_path / "new.pdf", use_llm=False), want)
+
+
+def check_hard(path, answers, tricks):
+    """Every document of the file is exactly right, and none is called VALID that should not be."""
+    documents = parse_documents(path, use_llm=False)
+    assert len(documents) == len(answers)
+    for document, want in zip(documents, answers):
+        check(document, want, "capitals" in tricks)
+        assert document.other_charges == want["other_charges"] and document.metadata.audit_status == want["status"]
+
+
+@pytest.mark.parametrize("trick", TRICKS)
+def test_every_known_trick(trick, tmp_path):
+    for seed in (1, 2):
+        check_hard(tmp_path / "a.pdf", make_hard(tmp_path / "a.pdf", 1000 * seed + list(TRICKS).index(trick), [trick]), [trick])
+
+
+@pytest.mark.parametrize("seed", range(500_000, 500_060))
+def test_mixtures_of_tricks(seed, tmp_path):
+    check_hard(tmp_path / "a.pdf", make_hard(tmp_path / "a.pdf", seed, mixture(seed, 4)), mixture(seed, 4))
+
+
+@MODEL
+def test_unusual_labels_with_the_model():
+    pdf = ROOT / "tests" / "samples" / "invoice_unusual_labels.pdf"
+    assert parse_pdf(pdf, use_llm=False).metadata.audit_status == "INCOMPLETE"
+    document = parse_pdf(pdf)
+    # What only the model says is not proven, so the document cannot be VALID
+    assert document.metadata.extraction_tier == "TINY_LLM_FALLBACK" and document.metadata.audit_status == "INCOMPLETE"
+    want = json.loads(pdf.with_suffix(".json").read_text(encoding="utf-8"))
+    check(document, want | {"vendor_id": document.vendor_id})
+    assert document.vendor_id in (None, want["vendor_id"])  # "Our file with you": empty if the model is not sure
+
+
+@pytest.mark.parametrize("title, kind", [("Credit Memo", "OTHER"), ("Bon de livraison", "OTHER"), ("Note de crédit", "OTHER"), ("Soumission", "OTHER"), ("Quotation", "OTHER"), ("Facture", "INVOICE"), ("Bon de commande", "PURCHASE_ORDER"), ("Hex bolt", None)])
+def test_titles(title, kind):
+    assert labels.titleLabel(title) == kind
+
+
+@MODEL
+def test_the_model_cannot_hide_a_wrong_total():
+    document = parse_pdf(ROOT / "tests" / "samples" / "invoice_math_mismatch.pdf")
+    assert document.metadata.audit_status == "MATH_MISMATCH"
+
+
+def test_an_answer_that_nothing_confirms_is_left_out(monkeypatch):
+    """A model that always takes the last choice brings no wrong value into the result."""
+    def answer(model, task, text, schema, room):
+        return {n: [v for v in p.get("enum", []) if v][-1:] and [v for v in p["enum"] if v][-1] for n, p in schema["properties"].items() if "enum" in p}
+    monkeypatch.setattr(llm_fallback, "load", lambda: object())
+    monkeypatch.setattr(llm_fallback, "_ask", answer)
+    pdf = ROOT / "tests" / "samples" / "invoice_unusual_labels.pdf"
+    after, want = parse_pdf(pdf), json.loads(pdf.with_suffix(".json").read_text(encoding="utf-8"))
+    assert all(getattr(after, name) in (None, want[name]) for name in HEADER)
+    pdf = ROOT / "tests" / "samples" / "invoice_math_mismatch.pdf"
+    assert parse_pdf(pdf).metadata.audit_status == "MATH_MISMATCH"
+
+
+def test_a_value_that_is_not_printed_is_impossible(monkeypatch, tmp_path):
+    """Whatever the model wants to answer, the grammar offers printed texts only."""
+    offered = {}
+
+    def answer(model, task, text, schema, room):
+        offered.update(schema["properties"])
+        return {}
+    monkeypatch.setattr(llm_fallback, "load", lambda: object())
+    monkeypatch.setattr(llm_fallback, "_ask", answer)
+    pdf = ROOT / "tests" / "samples" / "invoice_unusual_labels.pdf"
+    before, after = parse_pdf(pdf, use_llm=False), parse_pdf(pdf)
+    assert before == after
+    import pdfplumber
+    printed = pdfplumber.open(pdf).pages[0].extract_text()
+    assert offered and all(value is None or value in printed for name, p in offered.items() if name != "document_type" for value in p["enum"])
+
+
+def test_without_a_model_the_rules_still_answer(monkeypatch):
+    monkeypatch.setattr(llm_fallback, "modelPath", lambda: None)
+    document = parse_pdf(ROOT / "tests" / "samples" / "invoice_unusual_labels.pdf")
+    assert document.metadata.audit_status == "INCOMPLETE" and any("no model" in n for n in document.metadata.confidence_notes)
+
+
+META = {"source_file": "x.pdf", "pages": 1, "extraction_tier": "VECTOR_HEURISTIC"}
+FULL = {"document_number": "1", "document_type": "INVOICE", "document_date": "2026-01-31", "currency": "EUR", "items": [{"line_total": 60.0}, {"line_total": 40.0}]}
+
+
+@pytest.mark.parametrize("totals, status", [
+    ({"net_total": 100, "tax_amount": 19, "gross_total": 119}, "VALID"),
+    ({"tax_amount": 19, "gross_total": 119.02}, "VALID"),
+    ({"tax_amount": 19, "gross_total": 119.03}, "MATH_MISMATCH"),
+    ({"gross_total": 119}, "MATH_MISMATCH"),
+    ({"net_total": 100}, "VALID"),
+    ({}, "INCOMPLETE"),
+    ({"gross_total": 100, "document_number": None}, "INCOMPLETE"),
+    ({"gross_total": 0, "items": []}, "INCOMPLETE"),
+])
+def test_audit(totals, status):
+    document = SapDocument(**FULL | totals, metadata=META | {"audit_status": "VALID"})  # the claim is ignored
+    assert document.metadata.audit_status == status
+
+
+@pytest.mark.parametrize("bad", [{"document_date": "31.01.2026"}, {"document_date": "2026-02-30"}, {"currency": "euro"}, {"gross_total": float("nan")}, {"document_type": "LETTER"}])
+def test_schema_rejects(bad):
+    with pytest.raises(ValueError):
+        SapDocument(**FULL | bad, metadata=META)
+
+
+@pytest.mark.parametrize("sample, text, value", [
+    ("1.234,56", "1.234,56", 1234.56), ("1,234.56", "1,234.56", 1234.56), ("9,99", "1.234", 1234.0), ("9.99", "1.234", 1.234), ("9.99", "1,234", 1234.0),
+    ("9,99", "€ 1 706,12", 1706.12), ("9.99", "100.00-", -100.0), ("9.99", "(12.50)", -12.5), ("9.99", "USD 5.00", 5.0), ("9,99", "10,000", 10.0),
+    ("9.99", "1'234.50", 1234.5), ("9.99", "MAT-100", None), ("9.99", "12 PC", None), ("9.99", "1.2.3", None),
+])
+def test_numbers(sample, text, value):
+    assert heuristics.Values([sample]).number(text) == value
+
+
+@pytest.mark.parametrize("text, value", [
+    ("31.01.2026", "2026-01-31"), ("2026-01-31", "2026-01-31"), ("31 January 2026", "2026-01-31"), ("Jan 31, 2026", "2026-01-31"), ("31. März 2026", "2026-03-31"),
+    ("3 février 2026", "2026-02-03"), ("1er août 2026", "2026-08-01"), ("31.02.2026", None), ("Net 30", None),
+])
+def test_dates(text, value):
+    found = heuristics.Values([text]).date(text)
+    assert (found and found[0]) == value
+
+
+def test_month_first_is_learned_from_the_document():
+    assert heuristics.Values(["01/25/2026"]).date("02/03/2026")[0] == "2026-02-03"
+    assert heuristics.Values(["25/01/2026"]).date("02/03/2026")[0] == "2026-03-02"
+
+
+def test_cli(tmp_path, capsys):
+    good, bad = ROOT / "tests" / "samples" / "invoice_en_ruled.pdf", tmp_path / "bad.pdf"
+    bad.write_text("not a PDF")
+    assert cli.main([str(good), "--no-llm"]) == 0
+    assert json.loads(capsys.readouterr().out)["metadata"]["audit_status"] == "VALID"
+    assert cli.main([str(good), str(bad), "--no-llm", "--format", "yaml", "--out", str(tmp_path / "out")]) == 1
+    assert [p.name for p in (tmp_path / "out").iterdir()] == ["invoice_en_ruled.yaml"] and not capsys.readouterr().out
+    assert cli.main([str(tmp_path / "missing.pdf")]) == 1
+
+
+def test_same_result_twice_and_sqlite(tmp_path):
+    pdf = ROOT / "tests" / "samples" / "po_fr_reordered.pdf"
+    first, second = (parse_pdf(pdf, use_llm=False) for _ in range(2))
+    assert exporter.dumps(first) == exporter.dumps(second)
+    file = exporter.write(first, tmp_path)
+    assert load([file], tmp_path / "a.db") == load([file], tmp_path / "a.db") == 1  # loading twice changes nothing
+    with sqlite3.connect(tmp_path / "a.db") as db:
+        assert db.execute("SELECT count(*), round(sum(line_total), 2) FROM items").fetchone() == (len(first.items), first.net_total)
+
+
+def test_api():
+    import threading
+    import time
+    import urllib.error
+    import urllib.request
+
+    import uvicorn
+
+    from sap2data.web.api import app
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=8123, log_level="error"))
+    threading.Thread(target=server.run, daemon=True).start()
+    while not server.started:
+        time.sleep(0.05)
+
+    def post(content, query=""):
+        body = b'--x\r\nContent-Disposition: form-data; name="file"; filename="a.pdf"\r\nContent-Type: application/pdf\r\n\r\n' + content + b"\r\n--x--\r\n"
+        request = urllib.request.Request(f"http://127.0.0.1:8123/parse?llm=false{query}", body, {"Content-Type": "multipart/form-data; boundary=x"})
+        with urllib.request.urlopen(request) as answer:
+            return answer.read().decode()
+    pdf = (ROOT / "tests" / "samples" / "invoice_en_ruled.pdf").read_bytes()
+    meta = json.loads(post(pdf))["metadata"]
+    assert meta["source_file"] == "a.pdf" and meta["audit_status"] == "VALID"
+    assert "document_number:" in post(pdf, "&format=yaml")
+    with pytest.raises(urllib.error.HTTPError, match="422"):
+        post(b"nothing")
+    server.should_exit = True
+
+
+def test_real_documents_stay_out_of_git_and_out_of_the_image():
+    assert {"pdfs/", "*.gguf"} <= set((ROOT / ".gitignore").read_text().split())
+    if (ROOT / ".dockerignore").exists():
+        assert "pdfs" in (ROOT / ".dockerignore").read_text().split()
+
+
+def test_forbidden_packages_are_not_used():
+    loaded = subprocess.run([sys.executable, "-c", "import sys, sap2data.router, sap2data.ocr; sap2data.ocr._ocrEngine(); print(*sys.modules)"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+    assert loaded and not {"fitz", "pymupdf", "torch", "tensorflow", "docling", "ollama"} & set(loaded)
+
+
+def test_password_and_missing_file(tmp_path):
+    with pytest.raises(ParseError, match="not found"):
+        parse_pdf(tmp_path / "no.pdf")
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(tmp_path / "locked.pdf"), encrypt="secret")
+    c.drawString(50, 50, "hidden"); c.save()
+    with pytest.raises(ParseError, match="password"):
+        parse_pdf(tmp_path / "locked.pdf")
+
+
+def test_two_bordered_tables_of_different_width():
+    head = ["Item", "Description", "Quantity", "Unit Price", "Amount"]
+    wide = [head, ["1", "Hex bolt", "2", "5.00", "10.00"], ["2", "Paint", "1", "3.00", "3.00"]]
+    narrow = [["Description", "Quantity", "Unit Price", "Amount"], ["Copper wire", "4", "2.50", "10.00"]]
+    for grids in ([wide, narrow], [narrow, wide]):
+        items = heuristics.itemsFromGrid(grids, heuristics.Values(["10.00"]))
+        assert sorted(i.description for i in items) == ["Copper wire", "Hex bolt", "Paint"] and sum(i.line_total for i in items) == 23
+
+
+def test_one_bad_file_does_not_stop_a_batch(monkeypatch):
+    from sap2data import parse_many
+    good, normal = ROOT / "tests" / "samples" / "invoice_en_ruled.pdf", heuristics.parse
+    monkeypatch.setattr(heuristics, "parse", lambda pages, name: 1 / 0 if name.startswith("po_") else normal(pages, name))
+    results = dict(parse_many([good.with_name("po_fr_reordered.pdf"), good], use_llm=False))
+    assert isinstance(results[good.with_name("po_fr_reordered.pdf")], ParseError) and results[good].metadata.audit_status == "VALID"
+
+
+def write_table(path, title, *tables, date="2026-03-14", lines=("Currency: EUR",)):
+    """A small PDF: title, header fields and tables with their own columns."""
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(path))
+    c.setFont("Helvetica-Bold", 16); c.drawString(40, 800, title); c.setFont("Helvetica", 9)
+    y = 770
+    for line in ("Document Number: 4711-22", f"Document Date: {date}", *lines):
+        c.drawString(40, y, line); y -= 14
+    for places, rows in tables:
+        y -= 20
+        for row in rows:
+            for x, text in zip(places, row):
+                c.drawString(x, y, text)
+            y -= 14
+    c.drawString(300, y - 20, "Total amount"); c.drawString(450, y - 20, "23.00")
+    c.save()
+
+
+def test_two_tables_with_other_columns(tmp_path):
+    first = ([40, 80, 220, 300, 450], [["Item", "Description", "Quantity", "Unit Price", "Amount"], ["1", "Hex bolt", "2", "5.00", "10.00"], ["2", "Paint", "1", "3.00", "3.00"]])
+    second = ([40, 180, 300, 450], [["Quantity", "Description", "Unit Price", "Amount"], ["4", "Copper wire", "2.50", "10.00"]])
+    for n, tables in enumerate([(first, second), (second, first)]):
+        write_table(tmp_path / f"{n}.pdf", "Invoice", *tables)
+        document = parse_pdf(tmp_path / f"{n}.pdf", use_llm=False)
+        assert {(i.description, i.quantity, i.unit_price, i.line_total) for i in document.items} == {("Hex bolt", 2, 5, 10), ("Paint", 1, 3, 3), ("Copper wire", 4, 2.5, 10)}
+        assert document.metadata.audit_status == "VALID"
+
+
+@pytest.mark.parametrize("text, value", [("Quantité / Quantity", "quantity"), ("Prix unitaire", "unit_price"), ("Code article", "material"), ("Colour", None)])
+def test_headings_by_meaning(text, value):
+    assert labels.columnLabel(text) == value
+
+
+@pytest.mark.parametrize("item, fits", [
+    ({"quantity": 3, "unit_price": 2.5, "line_total": 7.5}, True), ({"quantity": 3, "unit_price": 2.5, "line_total": 8.5}, False), ({"quantity": 3, "line_total": 7.5}, None),
+    ({"quantity": 500, "unit_price": 12, "price_per": 100, "line_total": 60}, True), ({"quantity": 10, "unit_price": 10, "discount_percent": 5, "line_total": 95}, True),
+    ({"quantity": 1000, "unit_price": 0.33, "line_total": 333.33}, True), ({"quantity": 1000, "unit_price": 0.3301, "line_total": 333.33}, False),
+])
+def test_every_line_is_checked(item, fits):
+    assert LineItem(**item).addsUp() is fits
+
+
+def test_a_file_with_several_documents(tmp_path, capsys):
+    pdf = tmp_path / "bills.pdf"
+    answers = make_hard(pdf, 3, ["several"])
+    assert len(answers) > 1
+    with pytest.raises(ParseError):
+        parse_pdf(pdf, use_llm=False)
+    assert cli.main([str(pdf), "--no-llm", "--out", str(tmp_path / "out")]) == 0
+    files = sorted((tmp_path / "out").iterdir())
+    assert [p.name for p in files] == [f"bills_{n}.json" for n in range(1, len(answers) + 1)]
+    assert load(files, tmp_path / "a.db") == len(answers)
+    capsys.readouterr()
+    assert cli.main([str(pdf), "--no-llm"]) == 0
+    assert [d["document_number"] for d in json.loads(capsys.readouterr().out)] == [a["document_number"] for a in answers]
+
+
+def small_bill(path, sign="", lines=(), **more):
+    """An invoice of 23.00 with more lines of text at the top."""
+    write_table(path, "Invoice", ([40, 80, 220, 300, 450], [["Item", "Description", "Quantity", "Unit Price", "Amount"], ["1", "Hex bolt", "2", f"{sign}10.00", f"{sign}20.00"], ["2", "Paint", "1", f"{sign}3.00", f"{sign}3.00"]]), lines=lines, **more)
+    return parse_pdf(path, use_llm=False)
+
+
+@pytest.mark.parametrize("lines, currency", [
+    ([], None), (["Springfield, IL 62704"], "USD"), (["Montréal QC H2X 1Y4"], "CAD"), (["TPS 123456789 RT0001"], "CAD"), (["GST registration 12345"], None),
+    (["Springfield, IL 62704", "Hamilton ON L8P 1A1"], None), (["Dayton, OH 45402", "Sydney, Australia"], None),
+])
+def test_a_dollar_sign_needs_a_proof(lines, currency, tmp_path):
+    document = small_bill(tmp_path / "a.pdf", sign="$", lines=lines)
+    assert document.currency == currency and document.metadata.audit_status == ("VALID" if currency else "INCOMPLETE")
+
+
+@pytest.mark.parametrize("date, lines, value", [
+    ("05/06/2026", ["CAD"], None), ("05/06/2026", ["CAD", "Printed 25/06/2026"], "2026-06-05"), ("05/06/2026", ["CAD", "Printed 06/25/2026"], "2026-05-06"), ("05/06/2026", ["GBP"], "2026-06-05"),
+    ("05/06/2026", ["USD", "Dayton, OH 45402"], "2026-05-06"), ("05/05/2026", ["CAD"], "2026-05-05"), ("2026-05-06", ["CAD"], "2026-05-06"), ("24/05/26", ["CAD"], None), ("26/05/26", ["CAD"], "2026-05-26"),
+    ("Mar 12, 2026", ["CAD"], "2026-03-12"), ("mar. 12 mai 2026", ["CAD"], "2026-05-12"),
+])
+def test_a_date_that_can_be_read_in_two_ways_is_left_out(date, lines, value, tmp_path):
+    document = small_bill(tmp_path / "a.pdf", lines=lines, date=date)
+    assert document.document_date == value and document.metadata.audit_status == ("VALID" if value else "INCOMPLETE")
+
+
+def test_other_languages_are_never_valid(tmp_path):
+    document = small_bill(tmp_path / "a.pdf", lines=["EUR", "Rechnung für die Lieferung und Montage", "Wir bitten um Zahlung mit Angabe der Nummer", "Menge und Preis sind netto"])
+    assert document.metadata.audit_status == "INCOMPLETE" and heuristics.FOREIGN in document.metadata.confidence_notes
+
+
+def test_two_readings_of_a_scan_must_agree():
+    assert ocr.compare(["Invoice", "INV-061679"], "Invoice INV-061679", "InvoiceINV-O61679") == [("INV-061679", "INV-O61679")]
+    assert ocr.compare(["Fil", "de", "cuivre"], "Fil de cuivre", "Fildecuivre") == []
+
+
+@pytest.mark.parametrize("title", ["Delivery Note", "Credit Memo", "Quotation", "Bon de livraison", "Note de crédit", "Devis"])
+@pytest.mark.parametrize("llm", [False, pytest.param(True, marks=MODEL)])
+def test_other_kinds_of_documents_are_never_valid_invoices(title, llm, tmp_path):
+    write_table(tmp_path / "a.pdf", title, ([40, 80, 220, 300, 450], [["Item", "Description", "Quantity", "Unit Price", "Amount"], ["1", "Invoice 4700", "1", "23.00", "23.00"]]))
+    document = parse_pdf(tmp_path / "a.pdf", use_llm=llm)
+    assert document.document_type == "UNKNOWN" and document.metadata.audit_status == "INCOMPLETE"
