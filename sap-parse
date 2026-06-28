@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Runs sap-parse in Docker, on files from anywhere: read-only, without network and with at most 2 GB of memory.
+set -euo pipefail
+here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+docker image inspect sap2data >/dev/null 2>&1 || docker build -t sap2data "$here" >&2
+
+# One --mount option: mount SOURCE TARGET [readonly]. The quotes allow commas in file names
+mount() { printf 'type=bind,"src=%s","dst=%s"%s' "${1//\"/\"\"}" "${2//\"/\"\"}" "${3:+,$3}"; }
+
+mounts=() args=() n=0 out=
+[[ -d $here/models ]] && mounts+=(--mount "$(mount "$here/models" /app/models readonly)")
+while (($#)); do
+  case $1 in
+    --out=*|--format=*) set -- "${1%%=*}" "${1#*=}" "${@:2}"; continue ;;
+    -o|--out) [[ $# -ge 2 ]] || { echo "error: $1 needs a folder" >&2; exit 2; }
+      mkdir -p "$2"; out=${2%/}; mounts+=(--mount "$(mount "$(realpath "$2")" /out)"); args+=(-o /out); shift ;;
+    -f|--format) args+=("$1" "${2:-}"); if (($# > 1)); then shift; fi ;;
+    -*) args+=("$1") ;;
+    *) if [[ -e $1 ]]; then
+         path=$(realpath "$1"); n=$((n + 1))
+         mounts+=(--mount "$(mount "$path" "/in/$n/$(basename "$path")" readonly)"); args+=("/in/$n/$(basename "$path")")
+       else args+=("$1"); fi ;;
+  esac
+  shift
+done
+
+run=(docker run --rm --network none --memory 2g --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true
+     --user "$(id -u):$(id -g)" ${mounts[@]+"${mounts[@]}"} sap2data ${args[@]+"${args[@]}"})
+if [[ $out ]]; then "${run[@]}" 2> >(sed "s|-> /out/|-> ${out//|/\\|}/|" >&2); else exec "${run[@]}"; fi
