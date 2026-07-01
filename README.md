@@ -1,0 +1,150 @@
+# sap2data
+
+Reads SAP invoices, purchase orders, payment advices and stock lists in **English and French**, as PDF, digital or scanned, in layouts it has never seen, and returns checked **JSON** or **YAML**.
+It says `VALID` only if it can prove it. What it is not sure of stays empty, with a note. There are no templates per company. Everything runs on your own computer, without network.
+
+```bash
+./sap-parse invoice.pdf                                # JSON on the screen
+./sap-parse invoice.pdf --format yaml --out output/    # writes output/invoice.yaml
+./sap-parse folder/ --out output/                      # a whole folder, one file per document
+./sap-parse folder/ --out output/ --no-llm             # faster, without the language model
+```
+
+`./sap-parse` runs the program in Docker and builds the image the first time (some minutes). Messages go to stderr, the result to stdout or to files.
+A PDF that holds several documents gives `NAME_1.json`, `NAME_2.json` and so on, or a list on the screen. A second copy of the same page is left out.
+The exit code is 0, 1 if a file could not be read, or 2 for a wrong option.
+
+## The language model
+
+Tier 3 needs a model file, which is not part of this repository (1.1 GB, Apache-2.0). Without it, the rules still work and a note says that Tier 3 was skipped.
+
+```bash
+curl -L --create-dirs -o models/qwen2.5-1.5b-instruct-q4_k_m.gguf https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf
+```
+
+`SAP_PARSE_MODEL` can point to another `.gguf` file.
+
+## How it works
+
+| Tier | When | What |
+|---|---|---|
+| 1 `VECTOR_HEURISTIC` | always | Reads the text with its positions. Finds labels by meaning (English and French, also both at once, such as "Quantité / Quantity") and takes the value beside or below. Finds the table by its headings, or by quantity × price = total |
+| 2 `OCR_HEURISTIC` | a page has under 20 characters of text | Makes a picture of that page only, reads every line twice with OCR, and then the same as Tier 1 |
+| 3 `TINY_LLM_FALLBACK` | the result is not `VALID` | A small language model says which printed text belongs to which field |
+
+Only labels are translated, never values: names, numbers and descriptions stay exactly as they are printed.
+
+The language model **cannot make up a value**: it only chooses between texts that are printed in the document, and it names table columns. The program
+uses an answer only if something else confirms it: amounts must fit together, and a number or a date must not have a label that means something else,
+and the model must give the same answer twice. Otherwise the field stays `null`. No math can prove a number, a date or a type, so a document is never `VALID` if only the model says what they are. `confidence_notes` lists every field it filled, and every answer that was refused.
+
+## Result
+
+```yaml
+document_number: RE26/090633
+document_type: INVOICE          # INVOICE, PURCHASE_ORDER, PAYMENT_ADVICE, STOCK_LIST or UNKNOWN
+document_date: '2026-01-20'
+vendor_id: V-71125
+currency: GBP
+net_total: 2443315.73
+tax_amount: 464229.99
+other_charges: null             # shipping, discounts and rounding below the table, together
+gross_total: 2907545.72
+items:
+- item_no: '1'
+  material: null
+  description: Safety valve
+  quantity: 1143.0
+  unit: M
+  unit_price: 759.11
+  price_per: null               # 100, if the price is for 100 pieces
+  discount_percent: null
+  discount: null
+  line_total: 867662.73
+  reference: null               # on a payment advice: the invoice that is paid, and its date
+  reference_date: null
+# ... 4 more items
+metadata:
+  source_file: invoice_en_ruled.pdf
+  pages: 1
+  first_page: 1
+  extraction_tier: VECTOR_HEURISTIC
+  audit_status: VALID
+  confidence_notes: []
+```
+
+What is not in the document is `null`. **Always look at `audit_status`:**
+
+| audit_status | Meaning |
+|---|---|
+| `VALID` | `quantity` × `unit_price` = `line_total` in every line that prints them, the sum of `line_total` + `tax_amount` + `other_charges` = `gross_total` within 0.02, number, date, type and currency were found, and nothing was unclear |
+| `MATH_MISMATCH` | The amounts do not add up: something was misread, or the document itself is wrong. A person should look |
+| `INCOMPLETE` | Something is missing. `confidence_notes` says what |
+
+If no gross total is printed, as on many purchase orders, the items are compared with `net_total`, and a note says so.
+
+These things are never guessed. The field stays `null`, or a note says "Not certain", and the document is not `VALID`:
+
+- **A date such as 05/06/2026**, if neither another date nor the country tells which part is the month.
+- **An amount with only "$"**, if no tax (TPS, TVQ, HST, QST) and no address in Canada or the USA tells which dollar it is.
+- **A printed label** of the vendor number or the net total without a value that belongs to it.
+- **A column with an unknown heading** that could be the unit, the quantity or another field, and two quantities that both fit the price.
+- **A text on a scan** that OCR read in two different ways.
+- **Another language** than English or French.
+
+`VALID` proves the amounts. For names, numbers and dates, it means that nothing spoke against them. On a scan, look at those too, because OCR can make the same mistake twice.
+A stock list has no total to compare with, so its `VALID` only means that nothing is missing.
+
+## In other programs
+
+```python
+from sap2data import parse_documents, parse_pdf   # after: pip install .   (Python 3.11 or 3.12)
+document = parse_pdf("invoice.pdf")                     # a pydantic model. An error if the file holds several documents
+documents = parse_documents("scans.pdf")                # a list
+```
+
+```bash
+# Web service (UiPath, n8n, webhooks): POST a PDF to http://localhost:8000/parse. It has no login, so keep it on this computer
+docker run --rm -p 127.0.0.1:8000:8000 --memory 2g -v "$PWD/models:/app/models:ro" --entrypoint uvicorn sap2data sap2data.web.api:app --host 0.0.0.0
+curl -F file=@invoice.pdf "http://localhost:8000/parse?format=yaml"
+
+# JSON results into a database
+python -m tools.json_to_sqlite output/ sap.db
+```
+
+## Tests and the blind test
+
+The rules were made with made-up documents only, with known answers: `tests/samples/` and `tests/generators/generate_synthetic.py` for usual layouts, and
+`tests/generators/generate_hard.py` for about 100 difficult tricks, such as two-line headings, prices per 100, no headings, copies, rotated pages or misleading names. To make new ones:
+
+```bash
+mkdir -p hard && docker run --rm --user "$(id -u)" -v "$PWD/hard:/out" --entrypoint python sap2data -m tests.generators.generate_hard /out --first 1 --count 50 --mix 4
+```
+
+`tests/pdfs/` holds real documents. It is not in git, not in the image and not used by any test.
+
+```bash
+docker run --rm --memory 2g -v "$PWD/models:/app/models:ro" -v "$PWD/.gitignore:/app/.gitignore:ro" --tmpfs /tmp --entrypoint python sap2data -m pytest -q -p no:cacheprovider
+docker run --rm --memory 2g -v "$PWD/models:/app/models:ro" -v "$PWD/tests/pdfs:/app/tests/pdfs:ro" --entrypoint python sap2data -m tests.scoring.eval_holdout
+```
+
+On 500 new made-up digital PDFs with 4 tricks each, all 500 were exactly right the first time (rules only). On 96 new scans with 2 tricks each, 80 were right,
+13 were not `VALID`, and 3 were `VALID` with a wrong text. The causes of those 3 now give `INCOMPLETE`. Real documents bring other surprises.
+
+`eval_holdout` prints totals only, no names. If you fix a rule because of a file in `tests/pdfs/`, that file is no longer a blind test. This has happened to the first 62 files: they were opened to find
+out what goes wrong, so an honest score needs new ones.
+
+Peak memory, measured by `tests/test_memory.py`: 70 MB for digital PDFs, 375 MB for scans, 1,350 MB with the language model.
+
+## Limits
+
+- Other kinds of documents, such as delivery notes, credit memos, pay slips or time sheets, come out as `UNKNOWN` and are never `VALID`.
+- Scans are read less well than digital PDFs. OCR is made for English: accents, spaces, "O" and "0", or a lone digit are sometimes lost. What is visibly missing
+  or unsure gives `INCOMPLETE` with a note "Not readable on the scan".
+- A stock list on a scan is always `INCOMPLETE`, because it has no total that could prove the numbers.
+- Languages: English and French, with the words used in Canada, too. Documents in other languages are never `VALID`.
+
+## Licenses
+
+The packages have permissive licenses (MIT, BSD, Apache-2.0, Pillow's own). PyMuPDF is not used. One thing for a strict company
+list: the OpenCV package, which RapidOCR needs, contains FFmpeg libraries under the LGPL.
