@@ -213,6 +213,11 @@ TRICKS = {
     "short_vendor_number": dict(short_vendor=True),
     "wrong_total": dict(error=Decimal("30.00")),
     "wrong_line": dict(line_error=True),
+    "number_beside_quantity": dict(beside=True, items="table"),
+    "slash_headings": dict(slash=True, kind="PAYMENT_ADVICE"),
+    "two_moneys": dict(two_moneys=True, lang="en", money="GBP", sign="after", items="table", rows=3),
+    "drawn_boxes": dict(boxed=True, items="table"),
+    "price_conditions": dict(items="blocks", conditions=True),
 }
 
 
@@ -227,7 +232,8 @@ class Form:
                      font=r.choice(["Helvetica", "Helvetica", "Times-Roman"]), meta=r.choice(["inline", "right", "right"]), ruled=r.choice([False, True]), colon=r.choice([":", ":", ""]), sign=r.choice(["", "", "after"]))
         rare = dict(both=False, breaks=False, rotated=False, spoken=False, deposit=False, line_tax=False, tax_table=False, ordered=False, list_price=False, foreign=False, serial=False, side_text=False, terms=False,
                     refs=False, caps=False, reorder=False, carry=False, trap_name=False, amounts="plain", cover=False, money_column=False, wide_rows=False, address=False, copy=False, summary=False, headless=False, mirror=False, small_print=False, codes="plain", tax_base=False,
-                    short_vendor=False, canada=False, dollar=False, unclear=False, early=r.random() < 0.4, bank=False, in_words=False, balance=False, counts=False)
+                    short_vendor=False, canada=False, dollar=False, unclear=False, early=r.random() < 0.4, bank=False, in_words=False, balance=False, counts=False,
+                    beside=False, slash=False, two_moneys=False, boxed=False, conditions=False)
         for name, value in {**plain, **rare, **given}.items():
             setattr(self, name, value)
         if self.kind in ("PAYMENT_ADVICE", "STOCK_LIST") and self.items not in ("table", "pipes"):
@@ -242,6 +248,15 @@ class Form:
             if self.list_price:
                 self.line_discount = False
             self.breaks = self.line_tax = self.ordered = self.list_price = self.serial = self.reorder = self.carry = self.money_column = self.wide_rows = self.headless = False
+            self.beside = self.boxed = self.two_moneys = False
+        if self.beside:  # "No. Quantity" stand so close that they look like one heading
+            self.ordered = self.reorder = self.headless = self.wide = False
+        if self.boxed:  # drawn lines around every cell, and headings that fill them
+            self.wrap, self.breaks, self.carry, self.groups, self.serial, self.wide_rows, self.headless = min(self.wrap, 1), False, False, False, False, False, False
+        if self.two_moneys:  # prices in one currency, totals in another: nobody can know which one counts
+            self.both = self.foreign = self.spoken = self.bank = self.money_column = self.slip = self.canada = self.dollar = False
+        if self.conditions:
+            self.line_discount = False
         if self.items in ("blocks", "two_level") and self.codes == "long":  # no place for them
             self.codes = "plain"
         if self.title == "right" and self.date == "place":  # they would stand on each other
@@ -270,7 +285,10 @@ class Form:
             self.both = self.foreign = self.spoken = self.bank = self.money_column = self.early = False
             self.items = "table" if self.items == "blocks" else self.items
             self.sign = r.choice(["before", "after"])
+        if self.dollar or self.two_moneys:
             self.w = {k: [x for x in v if "{c}" not in x] if isinstance(v, list) and all(isinstance(x, str) for x in v) else v for k, v in W[self.lang].items()}
+        if self.slash:
+            self.sign, self.both = "", False
         self.usa = self.money == "USD"
         self.words = {k: r.choice(v) if isinstance(v, list) and k not in ("slip", "group") else v for k, v in self.w.items()}
         if self.kind != "INVOICE":  # no other document prints an "invoice date" as its own
@@ -304,10 +322,16 @@ class Form:
             text = text[:-2] + "-"
         return text
 
+    def left(self, name):
+        """Does this column start on its left side?"""
+        return name not in self.NUMERIC or self.beside and name == "quantity"
+
     def amount(self, value):
         text = f"({self.num(abs(value))})" if self.numbers == "parens" and value < 0 else self.num(value)
         if self.sign == "code":
             return f"{text} {self.money}"
+        if self.two_moneys:
+            return f"{text} {SIGNS['GBP'] if value in [x['unit_price'] for x in self.lines] else '$'}"
         return SIGNS[self.money] + " " + text if self.sign == "before" else text + (" " + SIGNS[self.money] if self.sign == "after" else "")
 
     def day(self):
@@ -430,10 +454,14 @@ class Form:
         kind, shown = self.kind, {name for name, *_ in self.columns}
         if self.items in ("blocks",):
             shown = {"item_no", "material", "description", "quantity", "unit", "unit_price", "line_total"} | ({"price_per"} if self.per else set()) | ({"discount_percent"} if self.line_discount else set())
+            if self.conditions:
+                shown -= {"discount_percent"}
         elif self.items == "times":
             shown = {"description", "quantity", "unit_price", "line_total"}
         elif self.items == "two_level":
             shown |= {"item_no", "material", "description"}
+        if self.beside:
+            shown |= {"unit"}
         if kind == "PAYMENT_ADVICE":
             keys = ("item_no", "reference", "reference_date", "discount", "line_total")
         else:
@@ -448,9 +476,9 @@ class Form:
         full = kind == "INVOICE"
         f = lambda v: None if v is None else float(v)
         wrong = self.error or self.line_error
-        complete = self.number != "none" and items and not self.dollar and not self.unclear
+        complete = self.number != "none" and items and not self.dollar and not self.unclear and not self.two_moneys
         return dict(document_number=self.number_text if self.number != "none" and kind != "STOCK_LIST" else None, document_type=kind, document_date=None if self.unclear and self.date in ("label", "place") else self.when.isoformat(), vendor_id=self.vendor_text if self.show_vendor else None,
-                    currency=None if self.dollar else self.money if kind != "STOCK_LIST" or self.show_currency or "{c}" in self.words["value"] else None, net_total=f(self.net) if full or self.charge_value is not None else None,
+                    currency=None if self.dollar or self.two_moneys else self.money if kind != "STOCK_LIST" or self.show_currency or "{c}" in self.words["value"] else None, net_total=f(self.net) if full or self.charge_value is not None else None,
                     tax_amount=f(sum(self.taxes)) if full else None, other_charges=f(self.charge_value), gross_total=f(self.gross) if kind != "STOCK_LIST" else None, items=items,
                     status="MATH_MISMATCH" if wrong and items else "VALID" if complete else "INCOMPLETE")
 
@@ -605,12 +633,16 @@ class Form:
         r = self.r
         if self.kind == "PAYMENT_ADVICE":
             columns = ["item_no", "reference", "reference_date"] + (["discount"] if self.cash else []) + ["line_total"]
+            if self.slash:
+                columns = ["reference_date", "reference", "ours", "line_total"]
         elif self.kind == "STOCK_LIST":
             columns = ["material", "description", "sloc", "quantity", "unit", "line_total", "moved"]
         else:
             columns = ["item_no", "material", "description", "quantity", "unit", "unit_price"] + (["price_per"] if self.per else []) + (["discount_percent"] if self.line_discount else []) + ["line_total"]
             if self.items == "two_level":
                 columns = ["quantity", "unit", "unit_price"] + (["price_per"] if self.per else []) + (["discount_percent"] if self.line_discount else []) + ["line_total"]
+            elif self.beside:
+                columns = ["item_no", "quantity", "description", "unit_price", *(["price_per"] if self.per else []), *(["discount_percent"] if self.line_discount else []), "line_total"]
             elif not self.wide and r.random() < 0.5:
                 columns.remove(r.choice(["item_no", "material", "unit"]))
         if self.list_price:
@@ -624,7 +656,9 @@ class Form:
             columns.append("money")
         if self.reorder:
             r.shuffle(columns)
-        widths = dict(money=0.9, net_price=1.8, ordered=1.3, open=1.3, tax_rate=1.1, line_tax=1.7, line_gross=2, item_no=1, material=1.7, description=3.6, quantity=1.6, unit=1, unit_price=1.8, price_per=1.1, discount_percent=1.3, line_total=2, sloc=1.4, moved=1.8, reference=2, reference_date=2, discount=1.8)
+        widths = dict(money=0.9, net_price=1.8, ordered=1.3, open=1.3, tax_rate=1.1, line_tax=1.7, line_gross=2, item_no=1, material=1.7, description=3.6, quantity=1.6, unit=1, unit_price=1.8, price_per=1.1, discount_percent=1.3, line_total=2, sloc=1.4, moved=1.8, reference=2, reference_date=2, discount=1.8, ours=2)
+        if self.beside:
+            widths["item_no"] = 0.62
         unit, x, self.columns = (self.right - 40) / sum(widths[c] for c in columns), 40, []
         for name in columns:
             self.columns.append((name, x, x + widths[name] * unit - 8))
@@ -635,6 +669,13 @@ class Form:
         return next(x1 for name, _, x1 in self.columns if name == "line_total")
 
     def heading(self, name):
+        if name == "ours":
+            return {"en": "Our reference", "fr": "Notre référence"}[self.lang]
+        if self.slash:  # two lines, and a "/" at the end of the first one
+            return {"en": {"reference_date": "Invoice|date", "reference": "Your reference/|Invoice number", "line_total": "Payable|{c}"},
+                    "fr": {"reference_date": "Date de|facture", "reference": "Votre référence/|N° de facture", "line_total": "À payer|{c}"}}[self.lang][name].replace("{c}", self.money)
+        if self.beside and name == "item_no":
+            return {"en": "NR.", "fr": "N°"}[self.lang]
         if name == "money":
             return {"en": "Curr.", "fr": "Devise"}[self.lang]
         if name in ("net_price", "ordered", "open", "tax_rate", "line_tax", "line_gross"):
@@ -650,6 +691,12 @@ class Form:
 
     def cell(self, name, line):
         value = line.get(name)
+        if name == "ours":
+            return str(200_000 + 7919 * int(line["item_no"]))
+        if self.two_moneys and name == "line_total":
+            return f"{self.num(value)} $"
+        if self.beside and name == "quantity":
+            return f"{self.num(value, 0)} {line['unit']}"
         if name == "money":
             return self.money
         if name in ("unit_price", "net_price") and self.amounts == "tiny":
@@ -673,11 +720,27 @@ class Form:
             return
         for name, x0, x1 in self.columns:
             label = self.heading(name)
-            size = min(self.size, self.size * (x1 - x0) / stringWidth(label.upper() if self.caps else label, self.bold, self.size))
-            self.text(x1 if name in self.NUMERIC else x0, self.y, label, "right" if name in self.NUMERIC else "left", True, size)
-        if self.ruled or self.items == "pipes":
+            if self.boxed and " " in label:  # as many lines as the box needs
+                label = label.replace(" ", "|", 1)
+            lines = label.split("|")
+            size = min(self.size, *(self.size * (x1 - x0) / stringWidth(part.upper() if self.caps else part, self.bold, self.size) for part in lines if part))
+            for k, part in enumerate(lines):
+                self.text(x0 if self.left(name) else x1, self.y - k * self.step, part, "left" if self.left(name) else "right", True, size)
+        if self.boxed or self.slash:
+            self.y -= self.step
+        if self.boxed:
+            self.draw_boxes(self.y - 5, self.y + 2 * self.step - 1)
+        elif self.ruled or self.items == "pipes":
             self.c.line(38, self.y - 4, self.right + 2, self.y - 4)
         self.y -= self.step + 5
+
+    def draw_boxes(self, bottom, top):
+        for name, x0, _ in self.columns:
+            self.c.line(x0 - 4, bottom, x0 - 4, top)
+        end = self.columns[-1][2] + 4
+        self.c.line(end, bottom, end, top)
+        for y in (bottom, top):
+            self.c.line(36, y, end, y)
 
     def split(self, text, width):
         lines, now = [], ""
@@ -712,12 +775,14 @@ class Form:
                     continue
                 value = self.cell(name, line)
                 size = min(self.size, self.size * (x1 - x0) / max(1, stringWidth(value, self.font, self.size)))
-                self.text(x1 if name in self.NUMERIC else x0, self.y, value, "right" if name in self.NUMERIC else "left", size=size)
+                self.text(x0 if self.left(name) else x1, self.y, value, "left" if self.left(name) else "right", size=size)
+            if self.boxed:
+                self.draw_boxes(self.y - (len(text) - 1) * self.step - 5, self.y + self.step - 1)
             if self.items == "pipes":
                 for _, x0, _ in self.columns:
                     self.text(x0 - 5, self.y, "|")
                 self.text(self.right + 3, self.y, "|")
-            self.y -= len(text) * self.step + (3 if not self.wide_rows else 16)
+            self.y -= len(text) * self.step + (4 if self.boxed else 3 if not self.wide_rows else 16)
             if rest:
                 self.new_page(); self.table_head()
                 for part in rest:
@@ -740,7 +805,17 @@ class Form:
             self.text(40, self.y, line["item_no"]); self.text(90, self.y, w["material"][0] + ":"); self.text(180, self.y, line["material"]); self.text(270, self.y, line["description"])
             self.y -= self.step
             self.text(90, self.y, w["batch"] + ":"); self.text(180, self.y, "C" + line["material"][1:4]); self.y -= self.step
-            self.text(90, self.y, w["quantity"][0] + ":"); self.text(180, self.y, f"{self.num(line['quantity'], 0)} {line['unit']}"); self.y -= self.step
+            self.text(90, self.y, w["quantity"][0] + ":")
+            if self.conditions:  # the unit stands apart, and the prices have headings that nobody knows
+                self.text(200, self.y, self.num(line["quantity"], 0), "right"); self.text(212, self.y, line["unit"]); self.y -= self.step
+                for x, side, label in ((90, "left", w["price"] + ":"), (180, "left", "Type"), (300, "right", {"en": "Rate", "fr": "Taux"}[self.lang]), (306, "left", "RU"), (350, "left", w["per"]), (420, "right", "CUD"), (self.right, "right", w["value"][0])):
+                    self.text(x, self.y, label, side, x > 90, self.size * 0.85)
+                self.y -= self.step
+                self.text(180, self.y, w["price"]); self.text(330, self.y, f"{self.num(line['unit_price'], 4 if self.amounts == 'tiny' else 2)} {self.money}", "right")
+                self.text(350, self.y, w["per"]); self.text(420, self.y, f"{self.num(line['price_per'] or 1, 0)} {line['unit']}", "right"); self.text(self.right, self.y, self.num(line["line_total"]), "right")
+                self.y -= self.step + 8
+                continue
+            self.text(180, self.y, f"{self.num(line['quantity'], 0)} {line['unit']}"); self.y -= self.step
             self.text(90, self.y, w["price"]); self.text(330, self.y, f"{self.num(line['unit_price'], 4 if self.amounts == 'tiny' else 2)} {self.money}", "right")
             self.text(350, self.y, w["per"]); self.text(420, self.y, f"{self.num(line['price_per'] or 1, 0)} {line['unit']}", "right"); self.text(self.right, self.y, self.num(line["line_total"]), "right")
             if line["discount_percent"]:
