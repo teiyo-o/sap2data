@@ -23,7 +23,7 @@ RATE = re.compile(r"\b(?:rate|taux|cours|exchange|change)\b")
 CANADA = re.compile(r"\b(?:HST|QST|TPS|TVQ|TVH|TVP)\b|\bT\.\s?(?:P\.\s?S|V\.\s?[QH])\b|\bRT ?0001\b")
 
 PLACES = {"CAD": re.compile(r"\b[ABCEGHJ-NPR-TVXY]\d[A-Z] ?\d[A-Z]\d\b|\bCanada\b", re.I),
-          "USD": re.compile(r"\b(?:A[KLRZ]|C[AOT]|D\.?C|DE(?=\.? 19[789])|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])\.? \d{5}(?:-\d{4})?\b|\bU\.?S\.?A\b|\bUnited States\b|États-Unis"),
+          "USD": re.compile(r"\b(?:A[KLRZ]|C[AOT]|D\.?C|DE(?=\.? 19[789])|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])(?:\.? |\.)\d{5}(?:-\d{4})?\b|\bU\.?S\.?A\b|\bUnited States\b|États-Unis"),
           "other": re.compile(r"\b(?:Australi[ae]|New Zealand|Nouvelle-Zélande|Singap(?:ore|our)|Hong ?Kong|Taiwan|M[eé]xi(?:co|que)|Brazil|Brésil|Argentin[ae]|Chil[ei]|Colomb[i]?[ae]|Jamai(?:ca|que)|Barbad(?:os|e)|Bahamas)\b", re.I)}
 
 def whichDollar(text):

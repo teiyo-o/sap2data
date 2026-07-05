@@ -50,6 +50,8 @@ def splitHeading(text):
     names = [n for n, _, _ in best.get(len(letters), [])] if "/" not in text else []
     # "Line value" is one heading, "Unit price Amount" and "Price per unit Description" are two
     two = len(set(names) & {*NUMERIC, "description"}) > 1 or names == ["unit", "unit_price"]
+    if len(names) == 2 and names[0] == "item_no" and names[1] in ("description", *NUMERIC) and re.match(r"\W*(?:n[or°º]|pos|#)[.°º]*\s+\w", fold(text)):
+        two = True  # "Nr. Quantity": the number of the line, and how many
     if letters and not two and len(names) != 1 and not re.search(r"\d\d", text) and (name := labels.columnLabel(text)):
         return [(name, 0, len(letters))], len(letters)
     return best.get(len(letters), []) if letters else [], len(letters)
@@ -124,6 +126,10 @@ def findHead(rows, index, values):
             break  # this line is not a part of the heading
         if unknown:
             columns = max(columns, byWords(band), key=worth)
+        if any(c.name == "reference" for c in columns):  # "Our reference" beside the number of the invoice is no material
+            for column in columns:
+                if column.name == "material" and set(labels.ideas(column.heading)[0]) <= {"reference", "number"}:
+                    column.name = "other"
         units = [c for c in columns if c.name == "unit"]
         if len(units) == 2 and not any(c.name == "quantity" for c in columns):  # "Units" is a quantity beside "UM"
             for column in units:

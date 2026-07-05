@@ -277,6 +277,8 @@ def columnLabel(text):
         return "line_total" if have & {"total", "item"} else "unit_price"
     if "date" in have:
         return "date"
+    if have == {"pay"} and not re.search(r"\b(?:to|by|until|par|jusqu\w*|avant)\b", fold(text)):  # "Payable", "À payer"
+        return "line_total"
     if have & {"amount", "total", "net", "gross"} and not have & {"number", "text", "quantity", "invoice", "document"} - ({"invoice"} if "amount" in have else set()):
         return "line_total"
     if have & {"quantity", "stock"}:

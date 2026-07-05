@@ -4,7 +4,7 @@ from ..layout import Cell, Row, Word
 from .blocks import apart, itemsFromBlocks, rebuild, repair
 from .columns import Column, Line, byWords, findHead, fit, isNote, plain, settle, splitHeading, splitQuantity, worth
 from .constants import AMOUNTS, CARRY, CURRENCIES, EXTRA, FOREIGN, HEADING, HEADINGS, MONEY_NAMES, MONTHS, NOTES, NUMERIC, OTHER_KIND, OTHER_WORDS, OUR_WORDS, SYMBOLS
-from .currency import SIGN_ONLY, findCurrency
+from .currency import DOLLARS, SIGN_ONLY, findCurrency, otherMoney
 from .discovery import discover, itemsFromGrid, nameByContent, withoutColumns
 from .documents import foreign, readTwice, splitDocuments, withoutCopies
 from .fields import Found, findAmounts, findBoth, findInSentences, findLabelled, findNumber, findPlaceAndDate, findType, identifier, isNumber, isTotal, labelPairs, meaning, segments

@@ -254,7 +254,7 @@ class Form:
         if self.boxed:  # drawn lines around every cell, and headings that fill them
             self.wrap, self.breaks, self.carry, self.groups, self.serial, self.wide_rows, self.headless = min(self.wrap, 1), False, False, False, False, False, False
         if self.two_moneys:  # prices in one currency, totals in another: nobody can know which one counts
-            self.both = self.foreign = self.spoken = self.bank = self.money_column = self.slip = self.canada = self.dollar = False
+            self.both = self.foreign = self.spoken = self.bank = self.money_column = self.slip = self.canada = self.dollar = self.early = False
         if self.conditions:
             self.line_discount = False
         if self.items in ("blocks", "two_level") and self.codes == "long":  # no place for them

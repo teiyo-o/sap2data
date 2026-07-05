@@ -29,6 +29,9 @@ def parse(pages, source):
 
     def quality(found):
         return sum(bool(i.addsUp()) for i in found), sum(i.line_total is not None for i in found)
+
+    def filled(found):
+        return sum(getattr(i, name) is not None for i in found for name in ("item_no", "material", "description", "quantity", "unit", "unit_price", "line_total"))
     grid = itemsFromGrid([g for p in pages for g in p.grids], values)
     if grid and quality(grid) > quality(items):
         items, unknown = grid, set()
@@ -39,6 +42,10 @@ def parse(pages, source):
         elif (other := discover(pages, values, table.columns)) and quality(other.items()) > quality(items):
             items, unknown = other.items(), other.unknown
             notes.append("The headings of the table are unknown. Its columns were found by quantity x price = total")
+    elif unknown and "reference" not in names and kind != "STOCK_LIST":  # the prices of one item can look like a table of their own
+        everything = [(p.number, p.rows) for p in pages]
+        if (other := itemsFromBlocks(everything, values)) and quality(other) >= quality(items) and filled(other) > filled(items):
+            items, blocks, unknown = other, everything, set()
 
     if kind is None and "reference" in names and not names & {"quantity", "unit_price"} and any({"payment", "paid"} & set(labels.ideas(t)[0]) for t in texts):
         kind = "PAYMENT_ADVICE"

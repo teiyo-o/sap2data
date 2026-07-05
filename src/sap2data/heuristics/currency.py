@@ -4,11 +4,30 @@ from .. import labels
 from ..labels import fold
 from .constants import CURRENCIES, SYMBOLS
 from .fields import findLabelled
-from .values import CANADA
+from .values import CANADA, RATE
 
 SIGN_ONLY = "only a sign, no code"
 
+DOLLARS = set("USD CAD AUD NZD HKD SGD MXN ARS CLP COP TWD".split())
+
+_SIGNED = re.compile(r"(US\$|CA?\$|A\$|R\$|[€£$₹¥]|zł)\s?-?\d|\d[.,](?:\d\d|-)-?\s?(US\$|CA?\$|A\$|R\$|[€£$₹¥]|zł)")
+
+def otherMoney(currency, texts, scanned):
+    """The sign of another currency that stands beside two amounts or more, or None. Then nobody can know which one counts."""
+    signs = Counter(m[1] or m[2] for t in texts if not RATE.search(fold(t)) for m in _SIGNED.finditer(t))
+    for sign, times in signs.most_common():
+        if times > 1 and SYMBOLS[sign] != currency and not (sign == "$" and currency in DOLLARS) and not (sign == "¥" and currency == "CNY"):
+            if not scanned or "$" in sign or currency in DOLLARS:  # OCR takes a £ for a €
+                return sign
+
 def findCurrency(blocks, values, texts, scanned=False):
+    """(currency, note). None if it is not certain."""
+    currency, note = _findCurrency(blocks, values, texts, scanned)
+    if currency and (sign := otherMoney(currency, texts, scanned)):
+        return None, f"Two currencies are printed beside the amounts: {currency} and '{sign}'"
+    return currency, note
+
+def _findCurrency(blocks, values, texts, scanned=False):
     labelled = findLabelled(blocks, values, labels.currencyLabel, lambda t, inline: values.currency(t.split()[0]) if t.split() and values.number(t) is None else None)
     if labelled:
         return labelled[0].value, None

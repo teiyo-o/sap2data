@@ -113,8 +113,9 @@ def itemsFromBlocks(blocks, values):
                     item.setdefault(name, after)
                 elif name == "quantity" and (number := splitQuantity(after, values))[0] is not None:
                     item.setdefault("quantity", number[0])
-                    if number[1]:
-                        item.setdefault("unit", number[1])
+                    beside = parts[n + 2].strip() if n + 2 < len(parts) else ""
+                    if unit := number[1] or (beside if re.fullmatch(r"[^\W\d]{1,5}\.?", beside) and beside not in CURRENCIES else None):
+                        item.setdefault("unit", unit)
                 elif name == "unit_price":
                     rest = parts[n + 1:]
                     per = next((k for k, p in enumerate(rest) if labels.columnLabel(p) == "price_per"), None)
