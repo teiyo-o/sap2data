@@ -83,6 +83,9 @@ def _ocrWords(image):
             image = np.ascontiguousarray(np.rot90(image, 2))
             continue
         break
+    boxes, cuts = _cutAtLines(image, boxes)
+    if cuts:
+        crops = engine.get_crop_img_list(image, boxes)
     if len(lone := _findLone(image, boxes)):
         boxes = np.concatenate([boxes, lone])
         crops += engine.get_crop_img_list(image, lone)
@@ -109,7 +112,7 @@ def _ocrWords(image):
         for part, a, b in placed:
             top, bottom = box[1] - box[0], box[2] - box[3]
             words.append(([box[0] + a * top, box[0] + b * top, box[3] + b * bottom, box[3] + a * bottom], part, score))
-    return words, doubts
+    return words + [(cut, "|", 1.0) for cut in cuts], doubts  # groupRows() starts a new cell at every "|"
 
 def _findLines(engine, image):
     """The corners of every line of text."""
@@ -120,6 +123,45 @@ def _findLines(engine, image):
     small = cv2.resize(image, None, fx=shrink, fy=shrink, interpolation=cv2.INTER_AREA) if shrink < 1 else image
     boxes, _ = engine.text_det(small)
     return np.array(boxes, np.float32) / shrink if boxes is not None and len(boxes) else []
+
+def _cutAtLines(image, boxes):
+    """(the boxes, cut where a drawn line of a table goes through them, [the corners of these places]).
+
+    The headings of a table with borders stand so close that they are found as one line of text.
+    """
+    import cv2
+    import numpy as np
+
+    high = float(np.median(np.linalg.norm(boxes[:, 3] - boxes[:, 0], axis=1)))
+    _, ink = cv2.threshold(image[:, :, 1], 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    tall = cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((max(9, int(high * 1.2)), 1), np.uint8))
+    tall &= ~cv2.morphologyEx(tall, cv2.MORPH_OPEN, np.ones((1, max(4, int(high * 0.35))), np.uint8))  # a line is thin, a coloured background is not
+    count, marks, stats, _ = cv2.connectedComponentsWithStats(tall, connectivity=8)
+    drawn = [(n, x, y, w, h) for n, (x, y, w, h, _) in enumerate(stats) if n and h > 1.5 * high]
+    if not drawn:
+        return boxes, []
+    result, cuts = [], []
+    for box in boxes:
+        (x0, top), (x1, bottom) = box.min(axis=0), box.max(axis=0)
+        size, wide = float(np.linalg.norm(box[3] - box[0])), float(np.linalg.norm(box[1] - box[0]))
+        places = []
+        for n, x, y, w, h in drawn:
+            if h > 1.3 * size and y < top + 0.25 * size and y + h > bottom - 0.25 * size and x + w > x0 + 0.3 * size and x < x1 - 0.3 * size:
+                middle = min(max(int((top + bottom) / 2), y), y + h - 1)
+                across = np.flatnonzero(marks[middle, x:x + w] == n)
+                if len(across):
+                    places.append((x + float(across[0]) - 1.5, x + float(across[-1]) + 2.5))
+        edges = [0.0]
+        for a, b in sorted(places):
+            a, b = (a - x0) / wide, (b - x0) / wide
+            if a > edges[-1] and b < 1:
+                edges += [a, b]
+        edges.append(1.0)
+        across, along = box[1] - box[0], box[2] - box[3]
+        part = lambda a, b: [box[0] + a * across, box[0] + b * across, box[3] + b * along, box[3] + a * along]
+        result += [part(a, b) for a, b in zip(edges[::2], edges[1::2]) if (b - a) * wide > 0.25 * size]
+        cuts += [part(a, b) for a, b in zip(edges[1::2], edges[2::2])]
+    return np.array(result, np.float32), cuts
 
 def _findLone(image, boxes):
     """The corners of short texts that _findLines overlooked, such as a lone digit: ink of the size of letters outside all lines."""
