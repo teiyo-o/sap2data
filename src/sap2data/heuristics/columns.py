@@ -121,6 +121,10 @@ def findHead(rows, index, values):
                 columns.append(Column(name, x0 + (x1 - x0) * a / length, x0 + (x1 - x0) * b / length, text))
             if not parts:
                 columns.append(Column(None, x0, x1, text))
+        if any(c.name == "reference" for c in columns):  # "Payable" in a list of invoices. Elsewhere it begins "Payable until" or "Payable to"
+            for column in columns:
+                if column.name is None and labels.ideas(column.heading) == (["pay"], 0) and not re.search(r"\b(?:to|by|par)\b", fold(column.heading)):
+                    column.name = "line_total"
         unknown = sum(c.name is None for c in columns)
         if best[1] and unknown > strange:
             break  # this line is not a part of the heading
