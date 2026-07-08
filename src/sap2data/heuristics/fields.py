@@ -257,6 +257,8 @@ def findBoth(blocks, values, kind):
 
 def identifier(values):
     def check(text, inline):
+        if (match := re.fullmatch(r"([\w/.-]*\d)((?: \d{2,6}){1,4})", text.strip())) and values.date(text) is None:  # "8999 3998": all of it is the number
+            return text.strip() if values.id(match[1]) or re.fullmatch(r"\d{2}", match[1]) else None
         text = text.split()[0] if inline and text.split() else re.split(r"\s+/\s+", text)[0]
         return values.id(text)
     return check

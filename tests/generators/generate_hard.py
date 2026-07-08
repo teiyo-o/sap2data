@@ -218,6 +218,7 @@ TRICKS = {
     "two_moneys": dict(two_moneys=True, lang="en", money="GBP", sign="after", items="table", rows=3),
     "drawn_boxes": dict(boxed=True, items="table"),
     "price_conditions": dict(items="blocks", conditions=True),
+    "number_with_space": dict(number="label", spaced_number=True),
 }
 
 
@@ -233,7 +234,7 @@ class Form:
         rare = dict(both=False, breaks=False, rotated=False, spoken=False, deposit=False, line_tax=False, tax_table=False, ordered=False, list_price=False, foreign=False, serial=False, side_text=False, terms=False,
                     refs=False, caps=False, reorder=False, carry=False, trap_name=False, amounts="plain", cover=False, money_column=False, wide_rows=False, address=False, copy=False, summary=False, headless=False, mirror=False, small_print=False, codes="plain", tax_base=False,
                     short_vendor=False, canada=False, dollar=False, unclear=False, early=r.random() < 0.4, bank=False, in_words=False, balance=False, counts=False,
-                    beside=False, slash=False, two_moneys=False, boxed=False, conditions=False)
+                    beside=False, slash=False, two_moneys=False, boxed=False, conditions=False, spaced_number=False)
         for name, value in {**plain, **rare, **given}.items():
             setattr(self, name, value)
         if self.kind in ("PAYMENT_ADVICE", "STOCK_LIST") and self.items not in ("table", "pipes"):
@@ -363,6 +364,8 @@ class Form:
     def content(self):
         r, kind = self.r, self.kind
         self.number_text = r.choice({"INVOICE": ["9{:07d}", "INV-{:06d}", "26/{:05d}"], "PURCHASE_ORDER": ["45{:08d}", "PO{:07d}"], "PAYMENT_ADVICE": ["20{:08d}"], "STOCK_LIST": ["{:06d}"]}[kind]).format(r.randint(1000, 99999))
+        if self.spaced_number:
+            self.number_text = f"{r.randint(1000, 9999)} {r.randint(1000, 9999)}"
         self.when, self.vendor_text = self.day(), str(r.randint(100_000, 999_999) if not self.short_vendor else r.randint(3, 99))
         rows = []
         for n in range(1, self.rows + 1):

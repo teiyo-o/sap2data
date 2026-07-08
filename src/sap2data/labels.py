@@ -78,6 +78,14 @@ for _idea, _words in IDEAS.items():
         KNOWN.setdefault(_word, _idea)
 
 
+# Long words that lost one letter: OCR reads "artile" for "article"
+SHORTENED = {}
+for _word_, _idea in KNOWN.items():
+    if len(_word_) > 6:
+        for _n in range(1, len(_word_)):
+            SHORTENED.setdefault(_word_[:_n] + _word_[_n + 1:], (_idea,))
+
+
 @lru_cache(4096)
 def _unglue(word):
     """The ideas in several words without the spaces between them, "yourvendorno". Only if all of it is known."""
@@ -108,7 +116,9 @@ def _word(word):
         for rest in (word[len(small):] if word.startswith(small) else "", word[:-len(small)] if word.endswith(small) else ""):
             if len(rest) > 3 and rest in KNOWN:
                 return (KNOWN[rest],)
-    return None
+    if len(word) > 5 and word[-1] in "li" and word[:-1] in KNOWN:  # OCR: a "/" at the end, "referencel"
+        return (KNOWN[word[:-1]],)
+    return SHORTENED.get(word)
 
 
 @lru_cache(4096)

@@ -55,7 +55,7 @@ def parse(pages, source):
                  if any(f.way < 3 for f in findLabelled(plain, values, lambda t: labels.numberLabel(t, one) if idea in labels.ideas(t)[0] and not set(labels.ideas(t)[0]) & {"vendor", "customer"} else None, identifier(values)))]
         if len(named) == 1 and items and ("gross_total" in (amounts := findAmounts(blocks, values)) or totalInSentence(blocks, amounts, items, values)) and (named == ["PURCHASE_ORDER"] or any("tax" in labels.ideas(t)[0] for t in texts)):
             kind = named[0]
-        elif not named and items and {"gross_total", "tax_amount"} <= set(findAmounts(blocks, values)) and any("due" in labels.ideas(t)[0] or re.search(r"payable", fold(t)) for _, rows in plain for r in rows for c in r.cells for t in [c.text.partition(":")[0]]):
+        elif not named and items and "tax_amount" in (amounts := findAmounts(blocks, values)) and ("gross_total" in amounts or totalInSentence(blocks, amounts, items, values)) and any("due" in labels.ideas(t)[0] or re.search(r"payable", fold(t)) for _, rows in plain for r in rows for c in r.cells for t in [c.text.partition(":")[0]]):
             kind = "INVOICE"  # taxes, and a day until which it must be paid
         if kind:
             notes.append(f"There is no title. The labels are those of {'an invoice' if kind == 'INVOICE' else 'a purchase order'}")
@@ -120,7 +120,7 @@ def parse(pages, source):
         for n, item in enumerate(items, 1):
             for name in ("material", "description", "reference"):
                 text = getattr(item, name) or ""
-                if re.match(r"[€£$] ", text) or re.search(r"(\w)\1{5}", text):  # OCR miscounts "000000", and a sign belongs to an amount
+                if re.match(r"[€£$] ", text) or re.search(r"^0000|(\w)\1{5}", text):  # OCR miscounts "000000", and a sign belongs to an amount
                     gaps.append(f"{name} of item {n}")
         gaps += [name for name in ("document_number", "vendor_id") if re.search(r"(\w)\1{5}", header[name] or "")]
         gaps += readTwice(header, items, [d for p in pages for d in p.doubts], values)
