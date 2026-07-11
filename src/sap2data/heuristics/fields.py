@@ -5,6 +5,7 @@ from .. import labels
 from ..labels import fold
 from ..layout import Cell
 from .constants import CURRENCIES
+from .roles import rowFits
 from .values import WEEKDAY
 
 @dataclass
@@ -172,7 +173,7 @@ def findLabelled(blocks, values, rankOf, check):
                             break
                         under = [c for c in below.cells if c.x0 < cell.x1 and cell.x0 < c.x1 or abs(c.x0 - cell.x0) < row.height or abs(c.x1 - cell.x1) < row.height]
                         if under:
-                            if (value := check(under[0].text, False)) is not None:
+                            if rowFits(below, values) is None and (value := check(under[0].text, False)) is not None:  # not the heading of a column
                                 found.append(Found(value, rank, page, 2))
                             break
     return sorted(found, key=lambda f: f.rank)
@@ -194,7 +195,7 @@ def findInSentences(blocks, values, rankOf, check):
 
 def findPlaceAndDate(blocks, values):
     """The date of a letter: "Kassel, den 3. März 2026", or a date that stands alone near the top. Only if there is just one."""
-    found = {}
+    found, labelled = {}, False
     for at, (page, rows) in enumerate(blocks[:2]):
         if at and (found or len(blocks[0][1]) > 14):
             break  # the second page counts only behind a short letter
@@ -203,12 +204,15 @@ def findPlaceAndDate(blocks, values):
                 above = [c.text for r in rows[max(0, index - 1):index] if row.top - r.bottom < 1.5 * row.height for c in r.cells if c.x0 < cell.x1 and cell.x0 < c.x1]
                 if any({"date", "due", "delivery", "payment"} & set(labels.ideas(t)[0]) and not re.search(r"\d", t) for t in above):
                     continue  # it has a label of its own, which means something else
+                if len(row.cells) > 1 and above and index and len(rows[index - 1].cells) > 1 and not re.search(r"\d", above[-1]) and values.date(cell.text):
+                    labelled = True  # one of several labels with their values below them, but nobody knows what this one means
+                    continue
                 match = re.fullmatch(r"(?:[A-ZÀ-Ý][^\d:,]{1,30},\s*(?:(?i:den|le|a|il|the|al)\s+)?)?(.*\d.*)", cell.text)
                 if match and (day := values.date(match[1])) and re.fullmatch(r"\S+(?:\s\S+){0,4}", match[1]):
                     placed = match.start(1) > 0
                     if placed or number == 0:
                         found.setdefault(placed, []).append(Found(day, 4 if placed else 5, page))
-    best = found.get(True) or found.get(False) or []
+    best = found.get(True) or (found.get(False) if not labelled else None) or []
     return best if len({f.value[0] for f in best}) == 1 else []
 
 def findType(pages):

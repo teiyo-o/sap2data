@@ -1,4 +1,5 @@
 import re
+from itertools import permutations
 from ..labels import fold
 from ..schemas import TOLERANCE, LineItem
 from .columns import Column, Line, byWords, findHead, fit, isNote, settle, splitHeading, splitQuantity
@@ -65,7 +66,7 @@ class Table:
                 self.open, waiting, last = False, [], None
                 outside.append(row)
                 continue
-            if self._isItem(texts):
+            if self._isItem(texts) and not self._isRate(row):
                 line = Line(texts, row, self.columns, places)
                 if self.upper:
                     waiting = self._joinLevels(line, waiting, last)
@@ -110,6 +111,13 @@ class Table:
             return False
         amount = self.values.number(row.cells[1].text)
         return amount is not None and abs(sum(self.values.number(line.texts[c]) or 0 for line in self.lines) - amount) <= TOLERANCE
+
+    def _isRate(self, row):
+        """Is this "19.00 | 1,000.00 | 190.00", a rate, a base and a tax, in a small table below the items?"""
+        if not self.lines or self.columns is self.lines[-1].columns or len(row.cells) != 3:
+            return False
+        numbers = sorted(self.values.number(c.text.replace("%", "")) or 0 for c in row.cells)
+        return any(0 < rate < 35 and base > 0 and abs(base * rate / 100 - tax) <= TOLERANCE for rate, base, tax in permutations(numbers))
 
     def _sumsUp(self, row):
         """Does this row print the sum of all items so far, beside another amount? Then it is the totals, whatever its labels say."""
