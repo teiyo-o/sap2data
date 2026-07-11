@@ -66,7 +66,9 @@ class Table:
                 self.open, waiting, last = False, [], None
                 outside.append(row)
                 continue
-            if self._isItem(texts) and not self._isRate(row):
+            # Below the sum of the items, and without a column that is known to be the total, only the math tells an item from the footer
+            footer = self.summed and "line_total" not in {c.name for c in self.columns} and not self._goesOn(row)
+            if self._isItem(texts) and not footer and not self._isRate(row):
                 line = Line(texts, row, self.columns, places)
                 if self.upper:
                     waiting = self._joinLevels(line, waiting, last)
@@ -123,9 +125,9 @@ class Table:
         """Does this row print the sum of all items so far, beside another amount? Then it is the totals, whatever its labels say."""
         if not self.lines or self.columns is not self.lines[-1].columns:
             return False
-        c = next((n for n, column in enumerate(self.columns) if column.name == "line_total"), None)
+        c = next((n for n, column in enumerate(self.columns) if column.name == "line_total"), len(self.columns) - 1)
         amounts = [n for cell in row.cells if (n := self.values.number(cell.text)) is not None]
-        if c is None or len(amounts) < 2 or len(amounts) < len(row.cells):
+        if self.columns[c].name not in (None, "line_total") or len(amounts) < 2 or len(amounts) < len(row.cells):
             return False
         total = sum(self.values.number(line.texts[c]) or 0 for line in self.lines)
         return any(abs(total - n) <= TOLERANCE for n in amounts)
