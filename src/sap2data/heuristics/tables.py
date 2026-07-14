@@ -61,14 +61,14 @@ class Table:
                 waiting, last, self.summed = [], None, True  # what follows does not belong to the item above it
                 outside.append(row)
                 continue
-            if isTotal(row, self.values) and not self._goesOn(row) or self._sumsUp(row):
+            if isTotal(row, self.values) and not self._goesOn(row) or self._sumsUp(row) or self._isRate(row):
                 self._attach(waiting, None, last)
                 self.open, waiting, last = False, [], None
                 outside.append(row)
                 continue
             # Below the sum of the items, and without a column that is known to be the total, only the math tells an item from the footer
             footer = self.summed and "line_total" not in {c.name for c in self.columns} and not self._goesOn(row)
-            if self._isItem(texts) and not footer and not self._isRate(row):
+            if self._isItem(texts) and not footer:
                 line = Line(texts, row, self.columns, places)
                 if self.upper:
                     waiting = self._joinLevels(line, waiting, last)
