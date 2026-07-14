@@ -35,14 +35,14 @@ def parse(pages, source):
     grid = itemsFromGrid([g for p in pages for g in p.grids], values)
     if grid and quality(grid) > quality(items):
         items, unknown = grid, set()
-    if quality(items)[0] <= 0.5 * len(items) and "reference" not in names and kind != "STOCK_LIST":
+    if quality(items)[0] <= 0.5 * len(items) and ("reference" not in names or kind in ("INVOICE", "PURCHASE_ORDER")) and kind != "STOCK_LIST":
         everything = [(p.number, p.rows) for p in pages]
         if (other := itemsFromBlocks(everything, values)) and quality(other) > quality(items):
             items, blocks, unknown = other, everything, set()
         elif (other := discover(pages, values, table.columns)) and quality(other.items()) > quality(items):
             items, unknown = other.items(), other.unknown
             notes.append("The headings of the table are unknown. Its columns were found by quantity x price = total")
-    elif unknown and "reference" not in names and kind != "STOCK_LIST":  # the prices of one item can look like a table of their own
+    elif unknown and ("reference" not in names or kind in ("INVOICE", "PURCHASE_ORDER")) and kind != "STOCK_LIST":  # the prices of one item can look like a table of their own
         everything = [(p.number, p.rows) for p in pages]
         if (other := itemsFromBlocks(everything, values)) and quality(other) >= quality(items) and filled(other) > filled(items):
             items, blocks, unknown = other, everything, set()

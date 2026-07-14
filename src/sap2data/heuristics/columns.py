@@ -108,6 +108,10 @@ def findHead(rows, index, values):
             break
         if size > 1 and any(len(row.cells) == 1 and len(row.text.split()) > 5 for row in band):
             break  # a sentence above the table
+        if size > 1:
+            step, usual = band[-1].top - band[-2].top, 1.4 * (band[-2].top - band[-3].top) if size > 2 else 1.6 * band[-1].height
+            if step > usual and any(unknown or not found for found, unknown in (labels.ideas(c.text) for c in band[-1].cells)):
+                break  # further down, and not only words of headings: the first line of an item
         stacks = []
         for row in band:
             for cell in row.cells:
@@ -140,6 +144,10 @@ def findHead(rows, index, values):
                 if re.match(r"units|unites", fold(column.heading)):
                     column.name = "quantity"
                     break
+        if not any(c.name == "quantity" for c in columns) and any(c.name in ("unit_price", "line_total") for c in columns):
+            for column in columns:
+                if column.name == "reference" and re.fullmatch(r"\W*pieces\W*", fold(column.heading)):
+                    column.name = "quantity"  # "Pièces" beside a price: how many, and no document
         known = {c.name for c in columns} - {None, "other", "date"}
         score, before, strange = worth(columns), strange, sum(c.name is None for c in columns)
         if size > 1 and strange <= before and best[1]:
