@@ -52,6 +52,7 @@ unit_price: the price of one
 line_total: the price of the whole line
 other: anything else
 """
+PERSON = re.compile(r"[A-ZÀ-Ý][a-zà-ÿ'-]+(?: [A-ZÀ-Ý][a-zà-ÿ'-]+)+")  # "Sam Ortega" is more likely a value than a label
 TOTALS = ("net_total", "tax_amount", "gross_total")
 AUDIT_NOTES = ("Items ", "Not found", "No gross total", "No total is printed", "Quantity x price", "The prices of the items")  # written again by every check
 # A label with one of these ideas does not name the number, the date or the vendor number of the document
@@ -237,12 +238,11 @@ def _header(pages, values, wanted, document):
             if name not in (None, "other"):
                 answers.setdefault(name, set()).add(value)
         return answers
-    first = ask(asked)
-    doubtful = [n for n, found in first.items() if len(found) > 1]
-    if any(n not in TOTALS and n not in doubtful for n in first):  # amounts are confirmed by the math
-        second = ask(asked[::-1]) if len(asked) > 1 else first
-        doubtful += [n for n in first if n not in TOTALS and n not in doubtful and second.get(n) != first[n]]
-    return {n: next(iter(found)) for n, found in first.items() if n not in doubtful}, doubtful
+    found = ask(asked)
+    if len(asked) > 1 and any(n not in TOTALS for n in found):  # amounts are confirmed by the math
+        second = ask(asked[::-1])
+        found = {n: values if n in TOTALS else values & second.get(n, set()) for n, values in found.items()}
+    return {n: next(iter(v)) for n, v in found.items() if len(v) == 1}, [n for n, v in found.items() if len(v) != 1]
 
 
 def _candidates(rows, values):
@@ -259,9 +259,11 @@ def _candidates(rows, values):
             above = above[0] if len(above) == 1 and not re.search(r"\d", above[0]) else ""
             left = row.cells[n - 1].text if n else ""
             left = left if left and not re.search(r"\d{2}", left) and values.currency(left) is None else ""
+            near = [left, above]
             if above and len(before.cells) == len(row.cells) > 1 and not re.search(r"\d", before.text):
-                left = ""  # a row of labels, and their values below them
-            label = (label or left or above).strip(" :#")
+                near = [above, left]  # a row of labels, and their values below them
+            near = [t for t in near if t]
+            label = (label or next((t for t in near if not PERSON.fullmatch(t)), near[0] if near else "")).strip(" :#")
             ideas, unknown = labels.ideas(label)
             if not unknown or len(label.split()) > 7 or re.search(r"\d", label) or OTHERS.match(heuristics.fold(label)) or not re.search(r"\d", value):
                 continue
