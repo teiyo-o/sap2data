@@ -238,10 +238,17 @@ def _header(pages, values, wanted, document):
             if name not in (None, "other"):
                 answers.setdefault(name, set()).add(value)
         return answers
+    def chosen(name):
+        choices = [c for c in asked[::-1] if name in fields[c[0]]]
+        letters = [chr(65 + n) for n in range(len(choices))]
+        text = f"Which one is the {name}?\n" + "\n".join(f'{letter}. "{c[1]}": {c[2]}' for letter, c in zip(letters, choices))
+        answer = _ask(load(), text, {"type": "object", "properties": {name: {"enum": [*letters, "none"]}}, "required": [name]}, 30).get(name)
+        return choices[letters.index(answer)][3] if answer in letters else None
     found = ask(asked)
     if len(asked) > 1 and any(n not in TOTALS for n in found):  # amounts are confirmed by the math
         second = ask(asked[::-1])
-        found = {n: values if n in TOTALS else values & second.get(n, set()) for n, values in found.items()}
+        found = {n: v if n in TOTALS else v & second.get(n, set()) for n, v in found.items()}
+        found = {n: v if n in TOTALS or len(v) != 1 else v & {chosen(n)} for n, v in found.items()}
     return {n: next(iter(v)) for n, v in found.items() if len(v) == 1}, [n for n, v in found.items() if len(v) != 1]
 
 
@@ -265,7 +272,7 @@ def _candidates(rows, values):
             near = [t for t in near if t]
             label = (label or next((t for t in near if not PERSON.fullmatch(t)), near[0] if near else "")).strip(" :#")
             ideas, unknown = labels.ideas(label)
-            if not unknown or len(label.split()) > 7 or re.search(r"\d", label) or OTHERS.match(heuristics.fold(label)) or not re.search(r"\d", value):
+            if not label or ideas and not unknown or len(label.split()) > 7 or re.search(r"\d", label) or OTHERS.match(heuristics.fold(label)) or not re.search(r"\d", value):
                 continue
             if day := values.date(value):
                 if day[1] and not set(ideas) & (OTHER_IDEAS - {"date"}):  # not a date that can be read in two ways
