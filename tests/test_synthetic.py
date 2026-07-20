@@ -100,33 +100,38 @@ def test_the_model_cannot_hide_a_wrong_total():
 
 
 def test_an_answer_that_nothing_confirms_is_left_out(monkeypatch):
-    """A model that always takes the last choice brings no wrong value into the result."""
-    def answer(model, task, text, schema, room):
-        return {n: [v for v in p.get("enum", []) if v][-1:] and [v for v in p["enum"] if v][-1] for n, p in schema["properties"].items() if "enum" in p}
+    """A model that always gives the first answer, whatever the label says, brings no wrong value into the result."""
+    def answer(model, text, schema, room):
+        return {n: p["enum"][0] for n, p in schema["properties"].items()}
     monkeypatch.setattr(llm_fallback, "load", lambda: object())
     monkeypatch.setattr(llm_fallback, "_ask", answer)
     pdf = ROOT / "tests" / "samples" / "invoice_unusual_labels.pdf"
     after, want = parse_pdf(pdf), json.loads(pdf.with_suffix(".json").read_text(encoding="utf-8"))
     assert all(getattr(after, name) in (None, want[name]) for name in HEADER)
+    assert after.metadata.audit_status == "INCOMPLETE"
     pdf = ROOT / "tests" / "samples" / "invoice_math_mismatch.pdf"
     assert parse_pdf(pdf).metadata.audit_status == "MATH_MISMATCH"
 
 
-def test_a_value_that_is_not_printed_is_impossible(monkeypatch, tmp_path):
-    """Whatever the model wants to answer, the grammar offers printed texts only."""
-    offered = {}
+def test_the_model_never_gives_a_value(monkeypatch):
+    """Whatever the model wants to answer, the grammar offers names of fields and letters only. Without an answer nothing changes."""
+    offered = set()
 
-    def answer(model, task, text, schema, room):
-        offered.update(schema["properties"])
+    def answer(model, text, schema, room):
+        offered.update(value for p in schema["properties"].values() for value in p["enum"])
         return {}
     monkeypatch.setattr(llm_fallback, "load", lambda: object())
     monkeypatch.setattr(llm_fallback, "_ask", answer)
     pdf = ROOT / "tests" / "samples" / "invoice_unusual_labels.pdf"
-    before, after = parse_pdf(pdf, use_llm=False), parse_pdf(pdf)
-    assert before == after
-    import pdfplumber
-    printed = pdfplumber.open(pdf).pages[0].extract_text()
-    assert offered and all(value is None or value in printed for name, p in offered.items() if name != "document_type" for value in p["enum"])
+    assert parse_pdf(pdf, use_llm=False) == parse_pdf(pdf)
+    assert offered and all(value in (*llm_fallback.FIELDS, *llm_fallback.COLUMNS, "none") or len(value) == 1 for value in offered)
+
+
+def test_nothing_to_ask_loads_no_model(monkeypatch):
+    """Without an unknown label the model cannot help, so it is not even loaded."""
+    monkeypatch.setattr(llm_fallback, "load", lambda: pytest.fail("the model was loaded"))
+    document = parse_pdf(ROOT / "tests" / "samples" / "invoice_math_mismatch.pdf")
+    assert document.metadata.audit_status == "MATH_MISMATCH"
 
 
 def test_without_a_model_the_rules_still_answer(monkeypatch):
