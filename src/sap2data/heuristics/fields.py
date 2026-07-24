@@ -115,6 +115,8 @@ def findAmounts(blocks, values, currency=None):
                         break
                     under = [c for c in below.cells if c.x0 < cell.x1 and cell.x0 < c.x1 or abs(c.x0 - cell.x0) < row.height or abs(c.x1 - cell.x1) < row.height]
                     numbers = [n for c in under if (n := values.number(c.text)) is not None]
+                    if numbers and rowFits(below, values):
+                        break  # the heading of a column
                     if numbers:
                         add(name[0], numbers[-1:], name[1], page, 2)
                         break
