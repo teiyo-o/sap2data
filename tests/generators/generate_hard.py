@@ -270,6 +270,7 @@ class Form:
             if self.list_price:
                 self.line_discount = False
             self.breaks = self.line_tax = self.ordered = self.list_price = self.serial = self.reorder = self.carry = self.money_column = self.wide_rows = self.headless = False
+            self.early = self.early and not self.two_moneys
             self.beside = self.boxed = self.two_moneys = False
         if self.counts or self.items == "none":  # the same place on the page
             self.beside_sums = False
