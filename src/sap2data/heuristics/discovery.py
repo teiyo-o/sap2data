@@ -40,6 +40,12 @@ def discover(pages, values, known=()):
         for c in table.columns[1:]:
             c.name = c.name if c.name in ("description", "unit", "discount", *NUMERIC) else None
         roles = findRoles(table.columns, table.lines, values)
+    if not right():  # "L'unité vaut" is a price and no unit: forget all names above numbers
+        for c, column in enumerate(table.columns):
+            if any(values.number(cell.text) is not None and cell.x0 < column.x1 and column.x0 < cell.x1 for _, row in hits for cell in row.cells):
+                column.name = None
+        table.lines = [Line(fit(row, table.columns, values)[0]) for _, row in hits]
+        roles = findRoles(table.columns, table.lines, values)
     if not right():
         return withoutColumns(pages, hits, values)
     swapped = not {"quantity", "unit_price"} & {c.name for c in table.columns} and not wholeAndBroken([(line.texts[roles["quantity"]], line.texts[roles["unit_price"]]) for line in table.lines], values)
