@@ -6,8 +6,8 @@ from .columns import Column, Line, byWords, findHead, fit, isNote, plain, settle
 from .constants import AMOUNTS, CARRY, CURRENCIES, EXTRA, FOREIGN, HEADING, HEADINGS, MONEY_NAMES, MONTHS, NOTES, NUMERIC, OTHER_KIND, OTHER_WORDS, OUR_WORDS, SYMBOLS
 from .currency import DOLLARS, SIGN_ONLY, findCurrency, otherMoney
 from .discovery import discover, itemsFromGrid, nameByContent, withoutColumns
-from .documents import foreign, readTwice, splitDocuments, withoutCopies
-from .fields import Found, findAmounts, findBoth, findInSentences, findLabelled, findNumber, findPlaceAndDate, findType, identifier, isNumber, isTotal, labelPairs, meaning, segments
+from .documents import above, foreign, readTwice, splitDocuments, withoutCopies
+from .fields import Found, findAmounts, findBoth, findInSentences, findLabelled, findNumber, findPlaceAndDate, findType, identifier, isColumn, isNumber, isTotal, labelPairs, meaning, segments
 from .parser import guessTable, parse
 from .roles import WHICH, discountInPercent, factor, findRoles, fixQuantity, mathRows, rowFits, unknownColumns, wholeAndBroken
 from .tables import Table, twoLevels

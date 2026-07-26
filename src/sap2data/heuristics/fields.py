@@ -4,7 +4,7 @@ from statistics import median
 from .. import labels
 from ..labels import fold
 from ..layout import Cell
-from .constants import CURRENCIES
+from .constants import AMOUNTS, CURRENCIES
 from .roles import rowFits
 from .values import WEEKDAY
 
@@ -64,6 +64,11 @@ def isTotal(row, values):
         if set(found) & {"total", "amount", "gross"} and re.search(r"\b(?:rate|taux|cours|exchange|change)\b", fold(cell.text)) and set(re.findall(r"\b[A-Z]{3}\b", cell.text)) & CURRENCIES:
             return True  # "Total in USD at a rate of 1.0835"
         if not unknown and {"total"} < set(found) <= {"total", "quantity", "weight", "stock"}:
+            return True
+    *others, last = row.cells
+    if len(others) > 1 and re.search(r"[.,](?:\d\d|-)", last.text) and values.number(last.text) is not None and not re.fullmatch(r"[\d.\s]+", others[0].text):
+        name = labels.amountLabel(others[-1].text)  # "Northbank | Total net | 1,234.00": something else stands beside the totals
+        if name and name[0] in AMOUNTS and not labels.ideas(others[-1].text)[1]:
             return True
     found = segments(row, values)
     if not any(numbers for _, numbers in found):
@@ -149,6 +154,17 @@ def labelPairs(text, values):
         result.append((" ".join(label).strip(" :#-–"), ""))
     return result
 
+def isColumn(rows, index, cell, check):
+    """Is this label the heading of a column, with a value of the same kind in two rows below it?"""
+    hits, last = 0, rows[index]
+    for row in rows[index + 1:index + 4]:
+        if row.top - last.bottom > 1.2 * row.height or len(row.cells) < 2:
+            break
+        under = [c for c in row.cells if c.x0 < cell.x1 and cell.x0 < c.x1]
+        hits += len(rows[index].cells) > 2 and any(check(c.text, False) is not None for c in under)
+        last = row
+    return hits > 1
+
 def findLabelled(blocks, values, rankOf, check):
     """[Found] for a field: the values in the same cell as a label with this meaning, else to the right, else directly below."""
     found = []
@@ -175,7 +191,7 @@ def findLabelled(blocks, values, rankOf, check):
                             break
                         under = [c for c in below.cells if c.x0 < cell.x1 and cell.x0 < c.x1 or abs(c.x0 - cell.x0) < row.height or abs(c.x1 - cell.x1) < row.height]
                         if under:
-                            if rowFits(below, values) is None and (value := check(under[0].text, False)) is not None:  # not the heading of a column
+                            if rowFits(below, values) is None and not isColumn(rows, index, cell, check) and (value := check(under[0].text, False)) is not None:  # not the heading of a column
                                 found.append(Found(value, rank, page, 2))
                             break
     return sorted(found, key=lambda f: f.rank)

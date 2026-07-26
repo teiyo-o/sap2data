@@ -7,7 +7,7 @@ from .columns import Column, Line, fit
 from .constants import FOREIGN, OTHER_KIND
 from .currency import SIGN_ONLY, findCurrency
 from .discovery import discover, itemsFromGrid
-from .documents import foreign, readTwice
+from .documents import above, foreign, readTwice
 from .fields import findAmounts, findBoth, findInSentences, findLabelled, findNumber, findPlaceAndDate, findType, identifier, isTotal
 from .tables import Table
 from .totals import pickTotals, totalInSentence, totalsByMath
@@ -79,7 +79,9 @@ def parse(pages, source):
     def day(text, inline):
         return values.date(text)
     rankOf = lambda text: labels.dateLabel(text, kind)
-    dates = findLabelled(blocks, values, rankOf, day) + findInSentences(blocks, values, rankOf, day) + [f for _, f in findBoth(blocks, values, kind)]
+    def labelledDates(blocks):
+        return findLabelled(blocks, values, rankOf, day) + findInSentences(blocks, values, rankOf, day) + [f for _, f in findBoth(blocks, values, kind)]
+    dates = labelledDates(above(blocks, table)) or labelledDates(blocks)
     if dates := dates or findPlaceAndDate(blocks, values):
         found, sure = min(dates, key=lambda f: f.rank).value
         if sure:

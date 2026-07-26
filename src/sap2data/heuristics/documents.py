@@ -68,6 +68,18 @@ def readTwice(header, items, doubts, values):
                 found.append(f"{name} of item {n}")
     return found
 
+def above(blocks, table):
+    """The rows before the first item. Below the items, a "Date" can belong to a payment."""
+    first = next((line.row for line in table.lines if line.row), None)
+    if first is None:
+        return []
+    result = []
+    for number, rows in blocks:
+        if any(first is row for row in table.starts.get(number, ())):
+            return [*result, (number, [row for row in rows if row.top < first.top])]
+        result.append((number, rows))
+    return []
+
 def foreign(texts):
     """Is this another language? Its words would be guessed, so the result can never be VALID."""
     words = re.findall(r"[a-z]+", " ".join(map(fold, texts)))

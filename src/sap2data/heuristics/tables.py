@@ -13,6 +13,7 @@ class Table:
     def __init__(self, values):
         self.values, self.columns, self.upper, self.lines, self.open = values, None, None, [], False
         self.unknown = set()  # what stands in columns that nobody understood
+        self.starts = {}  # {page: rows of its items}
 
     def _isSummary(self, rows, index, columns):
         """"Amount paid | Payment document | Date" with one row of values, above the real table."""
@@ -74,6 +75,7 @@ class Table:
                     waiting = self._joinLevels(line, waiting, last)
                 self._attach(waiting, (row, line), last)
                 self.lines.append(line)
+                self.starts.setdefault(page.number, []).append(row)
                 last, waiting, self.summed = row, [], False
             else:
                 if not self.summed:
