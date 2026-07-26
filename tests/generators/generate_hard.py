@@ -89,6 +89,15 @@ LAST = {
     "en": ("Total quantity", "Total weight", "Previous balance", "Payment received", "Amount in words: as printed above, only", "Copy", "Bank", "Account no.", "Registered under no. 04820011. Any invoice total not paid within 30 days is charged 8.5 % interest. Orders below 250.00 are charged 15.00."),
     "fr": ("Quantité totale", "Poids total", "Solde précédent", "Paiement reçu", "En toutes lettres : comme ci-dessus", "Copie", "Banque", "N° de compte", "Inscrit sous le n° 04820011. Toute facture non payée sous 30 jours porte 8,5 % d'intérêt. Commande minimale 250,00."),
 }
+# Dates, numbers and amounts that belong to something else
+OTHER = {
+    "en": dict(event=["Collected on", "Inspected on", "Site opened on"], yours=[("Your order no.", "Your order dated"), ("Your purchase order", "Purchase order date"), ("Quotation no.", "Date of quotation")],
+               replaces="This document replaces no. {n} of {d}.", payments=("Payments received", "Date", "Method", "Amount"), ways=["Card", "Bank transfer", "Cheque"], instalments=("Payable in instalments", "Instalment", "Due", "Amount"),
+               recap=("Summary by category", "Category", "Amount"), beside=["Northbank", "Account 0048 2210 77", "Sort code 20-14-46", "Quote 4711.50 when paying", "Office hours 8.00 - 17.30"]),
+    "fr": dict(event=["Enlevé le", "Contrôlé le", "Chantier ouvert le"], yours=[("Votre commande n°", "Votre commande du"), ("N° de devis", "Date du devis")],
+               replaces="Ce document remplace le n° {n} du {d}.", payments=("Paiements reçus", "Date", "Mode", "Montant"), ways=["Carte", "Virement", "Chèque"], instalments=("Payable en plusieurs fois", "Échéance", "Date limite", "Montant"),
+               recap=("Résumé par catégorie", "Catégorie", "Montant"), beside=["Northbank", "Compte 0048 2210 77", "Guichet 20146", "Rappeler 4711,50 au paiement", "Ouvert de 8.00 à 17.30"]),
+}
 TERMS = ["1. Delivery is made ex works. Claims must be made in writing within 14 days, at the latest 30 days after receipt.", "2. The goods remain our property until they are paid in full (section 449). Interest of 9.00 % p.a. is charged after the due date.",
          "3. A flat fee of 40.00 is due for every reminder. Place of jurisdiction is Springfield, court register HRB 20481.", "4. Prices are subject to change. Orders below 150.00 carry a surcharge of 12.50."]
 
@@ -219,6 +228,17 @@ TRICKS = {
     "drawn_boxes": dict(boxed=True, items="table"),
     "price_conditions": dict(items="blocks", conditions=True),
     "number_with_space": dict(number="label", spaced_number=True),
+    # --- values that belong to something else
+    "other_event": dict(event=True),
+    "no_date": dict(event=True, no_date=True, date="label"),
+    "your_order": dict(yours=True, kind="INVOICE"),
+    "replaces_another": dict(replaces=True),
+    "payments_received": dict(payments=True, kind="INVOICE"),
+    "instalments": dict(instalments=True, kind="INVOICE"),
+    "recap_before": dict(recap="before", kind="INVOICE"),
+    "recap_after": dict(recap="after", kind="INVOICE"),
+    "beside_the_totals": dict(beside_sums=True, totals="stack"),
+    "numbers_left": dict(left_numbers=True, items="table"),
 }
 
 
@@ -234,7 +254,8 @@ class Form:
         rare = dict(both=False, breaks=False, rotated=False, spoken=False, deposit=False, line_tax=False, tax_table=False, ordered=False, list_price=False, foreign=False, serial=False, side_text=False, terms=False,
                     refs=False, caps=False, reorder=False, carry=False, trap_name=False, amounts="plain", cover=False, money_column=False, wide_rows=False, address=False, copy=False, summary=False, headless=False, mirror=False, small_print=False, codes="plain", tax_base=False,
                     short_vendor=False, canada=False, dollar=False, unclear=False, early=r.random() < 0.4, bank=False, in_words=False, balance=False, counts=False,
-                    beside=False, slash=False, two_moneys=False, boxed=False, conditions=False, spaced_number=False)
+                    beside=False, slash=False, two_moneys=False, boxed=False, conditions=False, spaced_number=False,
+                    event=False, no_date=False, yours=False, replaces=False, payments=False, instalments=False, recap=None, beside_sums=False, left_numbers=False)
         for name, value in {**plain, **rare, **given}.items():
             setattr(self, name, value)
         if self.kind in ("PAYMENT_ADVICE", "STOCK_LIST") and self.items not in ("table", "pipes"):
@@ -250,6 +271,8 @@ class Form:
                 self.line_discount = False
             self.breaks = self.line_tax = self.ordered = self.list_price = self.serial = self.reorder = self.carry = self.money_column = self.wide_rows = self.headless = False
             self.beside = self.boxed = self.two_moneys = False
+        if self.counts or self.items == "none":  # the same place on the page
+            self.beside_sums = False
         if self.beside:  # "No. Quantity" stand so close that they look like one heading
             self.ordered = self.reorder = self.headless = self.wide = False
         if self.boxed:  # drawn lines around every cell, and headings that fill them
@@ -325,7 +348,7 @@ class Form:
 
     def left(self, name):
         """Does this column start on its left side?"""
-        return name not in self.NUMERIC or self.beside and name == "quantity"
+        return name not in self.NUMERIC or self.beside and name == "quantity" or self.left_numbers
 
     def amount(self, value):
         text = f"({self.num(abs(value))})" if self.numbers == "parens" and value < 0 else self.num(value)
@@ -479,8 +502,8 @@ class Form:
         full = kind == "INVOICE"
         f = lambda v: None if v is None else float(v)
         wrong = self.error or self.line_error
-        complete = self.number != "none" and items and not self.dollar and not self.unclear and not self.two_moneys
-        return dict(document_number=self.number_text if self.number != "none" and kind != "STOCK_LIST" else None, document_type=kind, document_date=None if self.unclear and self.date in ("label", "place") else self.when.isoformat(), vendor_id=self.vendor_text if self.show_vendor else None,
+        complete = self.number != "none" and not self.no_date and items and not self.dollar and not self.unclear and not self.two_moneys
+        return dict(document_number=self.number_text if self.number != "none" and kind != "STOCK_LIST" else None, document_type=kind, document_date=None if self.no_date or self.unclear and self.date in ("label", "place") else self.when.isoformat(), vendor_id=self.vendor_text if self.show_vendor else None,
                     currency=None if self.dollar or self.two_moneys else self.money if kind != "STOCK_LIST" or self.show_currency or "{c}" in self.words["value"] else None, net_total=f(self.net) if full or self.charge_value is not None else None,
                     tax_amount=f(sum(self.taxes)) if full else None, other_charges=f(self.charge_value), gross_total=f(self.gross) if kind != "STOCK_LIST" else None, items=items,
                     status="MATH_MISMATCH" if wrong and items else "VALID" if complete else "INCOMPLETE")
@@ -555,7 +578,7 @@ class Form:
         fields = []
         if self.number == "label" and self.kind != "STOCK_LIST":
             fields.append((w[f"no_{self.kind}"], self.number_text))
-        if self.date != "place":
+        if self.date != "place" and not self.no_date:
             fields.append((w["date"], self.show(self.when, self.date)))
         if self.show_vendor:
             fields.append((w["vendor"], self.vendor_text))
@@ -565,6 +588,12 @@ class Form:
             fields += [(w["customer"], str(r.randint(10_000, 99_999))), (w["due"], self.show(self.day()))]
         if self.refs:
             fields += [(label, start if start and " " in start else f"{start}{r.randint(10**7, 10**8 - 1)}" if start else self.show(self.day())) for label, start in self.more["refs"]]
+        other = OTHER[self.lang]
+        if self.event:
+            fields.append((r.choice(other["event"]), self.show(self.day())))
+        if self.yours:
+            number, date = r.choice(other["yours"])
+            fields += [(number, f"{r.randint(10**6, 10**7)}"), (date, self.show(self.day()))]
         r.shuffle(fields)
         if self.summary:  # the labels in one row, and the values below them
             w["no_PAYMENT_ADVICE"] = {}.get(self.lang, w["no_PAYMENT_ADVICE"])
@@ -626,6 +655,26 @@ class Form:
 }[self.lang]
             self.text(40, self.y, intro)
             self.y -= 2 * self.step
+        if self.replaces:
+            self.text(40, self.y, other["replaces"].format(n=f"9{r.randint(10**6, 10**7)}", d=self.show(self.day()))); self.y -= 2 * self.step
+        if self.recap == "before":
+            self.small_table(*other["recap"][:1], other["recap"][1:], self.categories())
+
+    def small_table(self, title, heads, rows):
+        """A few rows with an amount at the end, which are no items."""
+        if self.y < 90 + (len(rows) + 3) * self.step:
+            self.new_page()
+        self.text(40, self.y, title, bold=True); self.y -= self.step + 2
+        for bold, cells in [(True, heads), *((False, row) for row in rows)]:
+            for n, cell in enumerate(cells):
+                last = n == len(cells) - 1
+                self.text(330 if last else 40 + 95 * n, self.y, cell, "right" if last else "left", bold)
+            self.y -= self.step
+        self.y -= self.step
+
+    def categories(self):
+        half = (len(self.lines) + 1) // 2
+        return [(name, self.amount(sum(x["line_total"] for x in part))) for name, part in zip(self.w["group"], (self.lines[:half], self.lines[half:])) if part]
 
     def new_page(self):
         self.foot(); self.c.showPage(); self.page += 1
@@ -892,6 +941,9 @@ class Form:
             paid = (self.gross / 4).quantize(CENT)
             rows += [(self.more["deposit"], -paid), (self.more["balance"], self.gross - paid)]
         self.y -= 6
+        if self.beside_sums:
+            for n, text in enumerate(OTHER[self.lang]["beside"][:max(2, len(rows))]):
+                self.text(40, self.y - n * (self.step + 3), text)
         if self.counts:  # more totals, but not of money
             for label, value in ((self.last[0], self.num(sum(x["quantity"] for x in self.lines), 0)), (self.last[1], self.num(Decimal(self.r.randint(1000, 90_000)) / 10, 1) + " KG")):
                 self.text(40, self.y, label + self.colon); self.text(330, self.y, value, "right"); self.y -= self.step + 3
@@ -922,6 +974,14 @@ class Form:
         self.y -= self.step
         if self.spoken and self.kind != "PAYMENT_ADVICE":
             self.text(40, self.y, self.more["pay" if self.kind == "INVOICE" else "worth"].format(a=self.num(self.gross), c=self.money, d=self.show(self.day()))); self.y -= 2 * self.step
+        other, parts = OTHER[self.lang], [(self.gross * share).quantize(CENT) for share in (Decimal("0.3"), Decimal("0.3"))]
+        parts.append(self.gross - sum(parts))
+        if self.recap == "after":
+            self.small_table(other["recap"][0], other["recap"][1:], self.categories())
+        if self.payments:
+            self.small_table(other["payments"][0], other["payments"][1:], [(self.show(self.day()), self.r.choice(other["ways"]), self.amount(part)) for part in parts])
+        if self.instalments:
+            self.small_table(other["instalments"][0], other["instalments"][1:], [(str(n), self.show(self.day()), self.amount(part)) for n, part in enumerate(parts, 1)])
         if self.in_words:
             self.text(40, self.y, self.last[4]); self.y -= 2 * self.step
         if self.bank:
