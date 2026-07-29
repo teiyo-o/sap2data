@@ -173,7 +173,8 @@ def fit(row, columns, values):
         middle = abs((x0 + x1) / 2 - min(max((x0 + x1) / 2, column.x0), column.x1)) / height * 0.05
         # A text that also stands below the heading of another column is likely to be two texts
         both = sum(min(x1, o.x1) - max(x0, o.x0) > 0.5 * (o.x1 - o.x0) for o in columns if o is not column)
-        price = 1.5 * both * (far == 0) + min(far, 2 + 0.15 * far) + middle  # headings and values of a wide column can stand far apart
+        edge = 0.02 * min(abs(x0 - column.x0), abs(x1 - column.x1)) / height  # if all else is equal, a text starts or ends where its column does
+        price = 1.5 * both * (far == 0) + min(far, 2 + 0.15 * far) + middle + edge  # headings and values of a wide column can stand far apart
         if column.name in NUMERIC and values.number(text) is None:
             unit = splitQuantity(text, values)[1] if column.name == "quantity" else None
             price += 4 if not unit else 0 if unit.isupper() and len(unit) <= 3 else 0.5

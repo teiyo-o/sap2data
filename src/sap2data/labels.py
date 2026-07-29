@@ -124,6 +124,7 @@ def _word(word):
 @lru_cache(4096)
 def ideas(text):
     """([the ideas in their order], number of unknown words)."""
+    text = re.sub(r"(?<=[a-z)])(?=(?:EUR|USD|GBP|CAD|CHF)\b)", " ", text)  # OCR: "Total netGBP"
     text = re.sub(r"\bn\W{0,2}o\b\.?", "no ", re.sub(r"\bq\.?\s?t(e|y)\b", r"qt\1", fold(re.sub(r"[nN][°º]s\b", "no", text))))
     text = re.sub(r"\bto be paid\b", "payable", text)
     text = re.sub(r"\bi'(?=[aeiouh])", "l'", text)  # OCR: "I'article"
