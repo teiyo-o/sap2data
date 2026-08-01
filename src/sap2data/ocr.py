@@ -38,19 +38,22 @@ def readScan(path, index):
     return readSigns(groupRows(wordsFromOcr([f[:2] for f in found], 1 / zoom), tolerance=0.35, gap=0.85)), notes, doubts
 
 def readSigns(rows):
-    """Beside an amount, a lone "E" is a "€" and a lone "f" is a "£"."""
+    """Beside an amount, a lone "E" is a "€" and a lone "f" is a "£". An "S" is a "$" if a "$" is printed elsewhere, or if most amounts have one."""
     amount = re.compile(r"\d[\d.,']*[.,](?:\d{2,4}|--?|[–—])")
+    texts = [w.text for row in rows for cell in row.cells for w in cell.words]
+    dollars = sum(bool(re.fullmatch(r"S|S?\d[\d.,']*[.,]\d{2,4}S?", t) and "S" in t) for t in texts)
+    signs = SIGNS | {"S": "$"} if "$" in "".join(texts) or dollars > 2 else SIGNS
     for row in rows:
         for cell in row.cells:
             words = cell.words
             for n, word in enumerate(words):
                 beside = [w.text for w in words[max(0, n - 1):n + 2] if w is not word]
-                if word.text in SIGNS and any(amount.fullmatch(t) for t in beside):
-                    word.text = SIGNS[word.text]
-                elif word.text[0] in SIGNS and amount.fullmatch(word.text[1:]):
-                    word.text = f"{SIGNS[word.text[0]]} {word.text[1:]}"
-                elif word.text[-1] in SIGNS and amount.fullmatch(word.text[:-1]):
-                    word.text = f"{word.text[:-1]} {SIGNS[word.text[-1]]}"
+                if word.text in signs and any(amount.fullmatch(t) for t in beside):
+                    word.text = signs[word.text]
+                elif word.text[0] in signs and amount.fullmatch(word.text[1:]):
+                    word.text = f"{signs[word.text[0]]} {word.text[1:]}"
+                elif word.text[-1] in signs and amount.fullmatch(word.text[:-1]):
+                    word.text = f"{word.text[:-1]} {signs[word.text[-1]]}"
             cell.text = " ".join(w.text for w in words)
     return rows
 
