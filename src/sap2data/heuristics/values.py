@@ -92,6 +92,7 @@ class Values:
         folded = WEEKDAY.sub("", re.sub(r"(?<=[a-z][.,])(?=\d)", " ", folded.strip()))
         if re.search(r"\d[a-z]{3}|[a-z]{3}\d", folded):  # OCR: "lundi,28septembre 2026"
             folded = WEEKDAY.sub("", re.sub(r"(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z]{3})|(?<=[,.])(?=[a-z\d])", " ", folded))
+        folded = re.sub(r"^(\d{1,2}[-./]\d{1,2}[-./]20\d\d)(?=[0-2]\d\W[0-5]\d\b)", r"\1 ", folded.strip())  # OCR: "11/04/202611:24"
         for n, pattern in enumerate(_DATES):
             match = pattern.match(folded.strip())
             if not match:

@@ -94,7 +94,12 @@ class Table:
         if rowFits(row, self.values) is not None:
             return True
         places = [next((n for n, c in enumerate(self.columns) if c.name == name), None) for name in NUMERIC]  # the total can stand before the price
-        return None not in places and mathRows([Line(texts)], self.columns, places, self.values) == 1
+        if None not in places and mathRows([Line(texts)], self.columns, places, self.values) == 1:
+            return True
+        same = [line for line in self.lines if line.columns is self.columns]  # "Ordered" is not the quantity if "Delivered" fits in all lines before
+        roles = findRoles(self.columns, same, self.values) if len(same) > 1 else {}
+        places = [roles.get(name) for name in NUMERIC]
+        return None not in places and mathRows(same + [Line(texts)], self.columns, places, self.values) == len(same) + 1
 
     def _joinLevels(self, line, waiting, last):
         """The first line of an item stands above its amounts. Returns the other waiting rows."""

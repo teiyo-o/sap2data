@@ -116,6 +116,8 @@ def _word(word):
         for rest in (word[len(small):] if word.startswith(small) else "", word[:-len(small)] if word.endswith(small) else ""):
             if len(rest) > 3 and rest in KNOWN:
                 return (KNOWN[rest],)
+    if len(word) > 6 and word[0] in "dl" and word[1] in "aeiouh" and word[1:] in KNOWN:  # OCR: "Date démission" for "d'émission"
+        return (KNOWN[word[1:]],)
     if len(word) > 5 and word[-1] in "li" and word[:-1] in KNOWN:  # OCR: a "/" at the end, "referencel"
         return (KNOWN[word[:-1]],)
     return SHORTENED.get(word)
