@@ -161,7 +161,9 @@ def isColumn(rows, index, cell, check):
         if row.top - last.bottom > 1.2 * row.height or len(row.cells) < 2:
             break
         under = [c for c in row.cells if c.x0 < cell.x1 and cell.x0 < c.x1]
-        hits += len(rows[index].cells) > 2 and any(check(c.text, False) is not None for c in under)
+        if len(rows[index].cells) < 3 or not any(check(c.text, False) is not None for c in under):
+            break  # the next row of labels
+        hits += 1
         last = row
     return hits > 1
 
