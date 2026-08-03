@@ -133,7 +133,9 @@ def findHead(rows, index, values):
         if best[1] and unknown > strange:
             break  # this line is not a part of the heading
         if unknown:
-            columns = max(columns, byWords(band), key=worth)
+            words = byWords(band)
+            if not any(c.name and " / " in c.heading and sum(w.x0 < c.x1 and c.x0 < w.x1 for w in words) > 1 for c in columns):  # "Item code / Code article" is one heading
+                columns = max(columns, words, key=worth)
         if any(c.name == "reference" for c in columns):  # "Our reference" beside the number of the invoice is no material
             for column in columns:
                 if column.name == "material" and set(labels.ideas(column.heading)[0]) <= {"reference", "number"}:
@@ -235,3 +237,8 @@ def splitQuantity(text, values):
     if match and (number := values.number(match[1])) is not None:
         return number, match[2]
     return None, None
+
+def isCount(numbers):
+    """Are these the numbers of lines, 1, 2, 3 or 10, 20, 30? "156 797" and "632 737" begin with something else."""
+    steps = {b - a for a, b in zip(numbers, numbers[1:])}
+    return numbers[0] in (1, 10) if not steps else len(steps) == 1 and 0 < min(steps) <= 100 and numbers[0] in (1, *steps)

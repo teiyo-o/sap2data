@@ -272,6 +272,8 @@ class Form:
             self.breaks = self.line_tax = self.ordered = self.list_price = self.serial = self.reorder = self.carry = self.money_column = self.wide_rows = self.headless = False
             self.early = self.early and not self.two_moneys
             self.beside = self.boxed = self.two_moneys = False
+        if self.summary:  # it prints the date
+            self.no_date = False
         if self.counts or self.items == "none":  # the same place on the page
             self.beside_sums = False
         if self.beside:  # "No. Quantity" stand so close that they look like one heading

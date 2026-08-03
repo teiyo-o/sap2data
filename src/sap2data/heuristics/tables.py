@@ -2,7 +2,7 @@ import re
 from itertools import permutations
 from ..labels import fold
 from ..schemas import TOLERANCE, LineItem
-from .columns import Column, Line, byWords, findHead, fit, isNote, settle, splitHeading, splitQuantity
+from .columns import Column, Line, byWords, findHead, fit, isCount, isNote, settle, splitHeading, splitQuantity
 from .constants import CARRY, NUMERIC
 from .fields import isTotal, meaning, segments
 from .roles import discountInPercent, findRoles, fixQuantity, mathRows, rowFits, unknownColumns
@@ -234,12 +234,12 @@ class Table:
             if name:
                 starts = [getattr(i, name).split(" ", 1) for i in result]
                 counted = [tuple(map(int, s[0].split("."))) for s in starts]
-                if all(a < b for a, b in zip(counted, counted[1:])) and len({b[-1] - a[-1] for a, b in zip(counted, counted[1:])}) == 1:
+                if all(a < b for a, b in zip(counted, counted[1:])) and isCount([c[-1] for c in counted]):
                     for item, (number, rest) in zip(result, starts):
                         item.item_no = number
                         setattr(item, name, rest)
         both = [re.fullmatch(r"(\d{1,5}(?:\.\d{1,3})?) (\S*\d\S*)", i.material or "") for i in result]
-        if "item_no" not in roles and both and all(m and len(m[2]) >= 5 for m in both):  # a scan can bring two columns together
+        if "item_no" not in roles and both and all(m and len(m[2]) >= 5 for m in both) and isCount([int(m[1].split(".")[-1]) for m in both]):  # a scan can bring two columns together
             for item, match in zip(result, both):
                 item.item_no, item.material = match.groups()
         return result

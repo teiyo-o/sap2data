@@ -124,6 +124,7 @@ def parse(pages, source):
                 text = getattr(item, name) or ""
                 if re.match(r"[€£$] ", text) or re.search(r"^0000|(\w)\1{5}", text):  # OCR miscounts "000000", and a sign belongs to an amount
                     gaps.append(f"{name} of item {n}")
+        gaps += [f"unit of item {n}" for n, item in enumerate(items, 1) if re.search(r"\d|\s[Il|]$", item.unit or "")]  # "EA 1": the line between two columns
         gaps += [name for name in ("document_number", "vendor_id") if re.search(r"(\w)\1{5}", header[name] or "")]
         gaps += readTwice(header, items, [d for p in pages for d in p.doubts], values)
         if gaps:

@@ -47,7 +47,7 @@ IDEAS = {
     "unit": "unit units uom um unite unites uq mesure measure",
     "unitary": "unitaire unitaires",
     "quantity": "quantity quantities qty quantite quantites qte qtes nombre ordered commandee commandees hours heures hrs",
-    "stock": "stock stocks unrestricted hand inventory inventories available onhand disponible disponibles inventaire inventaires",
+    "stock": "stock stocks unrestricted hand inventory inventories available onhand libre disponible disponibles inventaire inventaires",
     "place": "warehouse warehouses location locations loc stor storage sloc plant bin division magasin magasins entrepot entrepots mag emplacement emplacements lieu",
     "movement": "movement mvmt mvt moved mouvement mouvements entree entrees last dernier derniere dern sortie open remaining backorder backordered reste restant restante ouvert",
     "per": "per par pour each",
@@ -130,6 +130,7 @@ def ideas(text):
     text = re.sub(r"\bn\W{0,2}o\b\.?", "no ", re.sub(r"\bq\.?\s?t(e|y)\b", r"qt\1", fold(re.sub(r"[nN][°º]s\b", "no", text))))
     text = re.sub(r"\bto be paid\b", "payable", text)
     text = re.sub(r"\bi'(?=[aeiouh])", "l'", text)  # OCR: "I'article"
+    text = re.sub(r"\ba(?=payer\b|regler\b|verser\b)", "a ", text)  # OCR: "Apayer"
     text = re.sub(r"\bv\.?a\.?t\b\.?", "vat", text)
     text = re.sub(r"\bsous[ -]total|\bsub[ -]total", "subtotal", text)
     text = re.sub(r"\bp\.\s?o\.?(?![a-z])", "po", re.sub(r"\bp\.\s?u\.?(?![a-z])", "pu", text))
