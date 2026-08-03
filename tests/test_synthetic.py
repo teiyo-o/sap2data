@@ -134,6 +134,21 @@ def test_nothing_to_ask_loads_no_model(monkeypatch):
     assert document.metadata.audit_status == "MATH_MISMATCH"
 
 
+def test_the_model_is_not_asked_about_other_languages(monkeypatch):
+    """Such a document can never be VALID, so the labels are not guessed."""
+    monkeypatch.setattr(llm_fallback, "load", lambda: pytest.fail("the model was loaded"))
+    document = parse_pdf(ROOT / "tests" / "samples" / "invoice_unusual_labels.pdf", use_llm=False)
+    document.metadata.confidence_notes.append(heuristics.FOREIGN)
+    assert llm_fallback.improve(document, []) is document
+
+
+@pytest.mark.parametrize("label, known", [("Lease", False), ("Contract No.", False), ("Garantie jusqu'au", False), ("Customer mark", False), ("Docket", True), ("Rédigé le", True)])
+def test_only_unknown_labels_are_asked_about(label, known):
+    value = "2026-03-14" if "Rédigé" in label or "Garantie" in label else "AB-20417"
+    row = ocr.groupRows([ocr.Word(f"{label}:", 40, 90, 10, 20), ocr.Word(value, 95, 150, 10, 20)])
+    assert bool(llm_fallback._candidates(row, heuristics.Values([value]))) == known
+
+
 def test_without_a_model_the_rules_still_answer(monkeypatch):
     monkeypatch.setattr(llm_fallback, "modelPath", lambda: None)
     document = parse_pdf(ROOT / "tests" / "samples" / "invoice_unusual_labels.pdf")
@@ -372,3 +387,49 @@ def test_other_kinds_of_documents_are_never_valid_invoices(title, llm, tmp_path)
     write_table(tmp_path / "a.pdf", title, ([40, 80, 220, 300, 450], [["Item", "Description", "Quantity", "Unit Price", "Amount"], ["1", "Invoice 4700", "1", "23.00", "23.00"]]))
     document = parse_pdf(tmp_path / "a.pdf", use_llm=llm)
     assert document.document_type == "UNKNOWN" and document.metadata.audit_status == "INCOMPLETE"
+
+
+
+def rows_of(*lines):
+    """Rows of cells, [(x, text), ...], as they come out of a page."""
+    return [row for n, line in enumerate(lines) for row in ocr.groupRows([ocr.Word(t, x, x + 5 * len(t), 14 * n, 14 * n + 9) for x, t in line])]
+
+
+@pytest.mark.parametrize("label, field", [("Total netGBP", "net_total"), ("Apayer", "gross_total")])
+def test_labels_that_ocr_glued_together(label, field):
+    assert labels.amountLabel(label)[0] == field
+    assert labels.dateLabel("Date démission") is not None
+
+
+@pytest.mark.parametrize("numbers, right", [([1, 2, 3], True), ([10, 20, 30], True), ([1], True), ([156, 632], False), ([293, 155], False), ([5], False), ([2, 3], False)])
+def test_numbers_of_lines(numbers, right):
+    assert heuristics.isCount(numbers) == right
+
+
+def test_a_date_and_a_time_without_a_space():
+    assert heuristics.Values(["Total 10,00 €"]).date("11/04/202611:24") == ("2026-04-11", True)
+    assert heuristics.Values([]).date("11/04/2026112") is None
+
+
+def test_a_lone_s_is_a_dollar_only_where_dollars_are_printed():
+    assert ocr.readSigns(rows_of([(40, "12.50S")], [(40, "$")]))[0].cells[0].text == "12.50 $"
+    assert ocr.readSigns(rows_of([(40, "12.50S")]))[0].cells[0].text == "12.50S"
+
+
+def test_text_beside_the_totals():
+    row = rows_of([(40, "Northbank"), (300, "Total net"), (450, "1,234.00")])[0]
+    assert heuristics.isTotal(row, heuristics.Values(["1,234.00"]))
+    item = rows_of([(40, "1"), (300, "Total net"), (450, "1,234.00")])[0]
+    assert not heuristics.isTotal(item, heuristics.Values(["1,234.00"])) or heuristics.labels.amountLabel("Total net")
+
+
+def test_the_heading_of_a_column_is_no_label():
+    """Below "Date" stand the dates of several payments: none of them is the date of the document."""
+    rows = rows_of([(40, "Date"), (120, "Method"), (300, "Amount")], [(40, "17/08/2026"), (120, "Card"), (300, "10.00")], [(40, "19/09/2026"), (120, "Card"), (300, "20.00")])
+    values = heuristics.Values(["17/08/2026"])
+    assert heuristics.findLabelled([(1, rows)], values, labels.dateLabel, lambda text, inline: values.date(text)) == []
+
+
+def test_a_sign_of_another_currency_beside_the_amounts():
+    assert heuristics.otherMoney("GBP", ["10.00 $", "20.00 $", "5.00 £"], False) == "$"
+    assert heuristics.otherMoney("CAD", ["10.00 $", "20.00 $"], False) is None
