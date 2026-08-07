@@ -30,13 +30,13 @@ curl -L --create-dirs -o models/qwen2.5-1.5b-instruct-q4_k_m.gguf https://huggin
 |---|---|---|
 | 1 `VECTOR_HEURISTIC` | always | Reads the text with its positions. Finds labels by meaning (English and French, also both at once, such as "Quantité / Quantity") and takes the value beside or below. Finds the table by its headings, or by quantity × price = total |
 | 2 `OCR_HEURISTIC` | a page has under 20 characters of text | Makes a picture of that page only, reads every line twice with OCR, and then the same as Tier 1 |
-| 3 `TINY_LLM_FALLBACK` | the result is not `VALID` | A small language model says which printed text belongs to which field |
+| 3 `TINY_LLM_FALLBACK` | the result is not `VALID` | A small language model says what the labels mean that the rules do not know. If there are none, it is not even loaded |
 
 Only labels are translated, never values: names, numbers and descriptions stay exactly as they are printed.
 
-The language model **cannot make up a value**: it only chooses between texts that are printed in the document, and it names table columns. The program
-uses an answer only if something else confirms it: amounts must fit together, and a number or a date must not have a label that means something else,
-and the model must give the same answer twice. Otherwise the field stays `null`. No math can prove a number, a date or a type, so a document is never `VALID` if only the model says what they are. `confidence_notes` lists every field it filled, and every answer that was refused.
+The language model **cannot make up a value**: it only says what a printed label or heading means, or chooses between printed texts. The program
+uses an answer only if something else confirms it: amounts must fit together, and for a number or a date the model must give the same answer three times,
+to questions asked in different ways. Otherwise the field stays `null`. No math can prove a number, a date or a type, so a document is never `VALID` if only the model says what they are. `confidence_notes` lists every field it filled, and every answer that was refused.
 
 ## Result
 
@@ -115,7 +115,7 @@ python -m tools.json_to_sqlite output/ sap.db
 ## Tests and the blind test
 
 The rules were made with made-up documents only, with known answers: `tests/samples/` and `tests/generators/generate_synthetic.py` for usual layouts, and
-`tests/generators/generate_hard.py` for about 100 difficult tricks, such as two-line headings, prices per 100, no headings, copies, rotated pages or misleading names. To make new ones:
+`tests/generators/generate_hard.py` for more than 100 difficult tricks, such as two-line headings, prices per 100, no headings, copies, rotated pages or misleading names. To make new ones:
 
 ```bash
 mkdir -p hard && docker run --rm --user "$(id -u)" -v "$PWD/hard:/out" --entrypoint python sap2data -m tests.generators.generate_hard /out --first 1 --count 50 --mix 4
@@ -128,8 +128,9 @@ docker run --rm --memory 2g -v "$PWD/models:/app/models:ro" -v "$PWD/.gitignore:
 docker run --rm --memory 2g -v "$PWD/models:/app/models:ro" -v "$PWD/tests/pdfs:/app/tests/pdfs:ro" --entrypoint python sap2data -m tests.scoring.eval_holdout
 ```
 
-On 500 new made-up digital PDFs with 4 tricks each, all 500 were exactly right the first time (rules only). On 96 new scans with 2 tricks each, 80 were right,
-13 were not `VALID`, and 3 were `VALID` with a wrong text. The causes of those 3 now give `INCOMPLETE`. Real documents bring other surprises.
+The first time that new made-up PDFs were read (rules only): of 3,840 digital ones with 2 to 5 tricks each, 3,825 were exactly right, 12 were not `VALID`, 2 were `VALID` with
+a wrong text, and 1 had a mistake in its own answers. Of 120 scans with 2 tricks each, 95 were right, 21 were not `VALID`, and 4 were `VALID` with something wrong or missing.
+The causes of the wrong ones are fixed, but the next new PDFs can bring others, and so can real documents.
 
 `eval_holdout` prints totals only, no names. If you fix a rule because of a file in `tests/pdfs/`, that file is no longer a blind test. This has happened to the first 62 files: they were opened to find
 out what goes wrong, so an honest score needs new ones.
