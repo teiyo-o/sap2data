@@ -1,10 +1,10 @@
 import re
 from .. import labels
 from ..labels import fold
-from ..schemas import UNREADABLE, UNSURE, Metadata, SapDocument
+from ..schemas import TOLERANCE, UNREADABLE, UNSURE, Metadata, SapDocument
 from .blocks import itemsFromBlocks
 from .columns import Column, Line, fit
-from .constants import FOREIGN, OTHER_KIND
+from .constants import CARRY, FOREIGN, OTHER_KIND
 from .currency import SIGN_ONLY, findCurrency
 from .discovery import discover, itemsFromGrid
 from .documents import above, foreign, readTwice
@@ -50,7 +50,7 @@ def parse(pages, source):
     if kind is None and "reference" in names and not names & {"quantity", "unit_price"} and any({"payment", "paid"} & set(labels.ideas(t)[0]) for t in texts):
         kind = "PAYMENT_ADVICE"
     if kind is None and "reference" not in names:  # without a title, "Invoice ID: 4711" and a total tell it too
-        plain = [(p, rows[:15]) for p, rows in blocks[:1]]
+        plain = [(p, rows[:15]) for p, rows in blocks[:2 if len(blocks[0][1]) <= 14 else 1]]  # the first page can be a short letter
         named = [one for one, idea in (("INVOICE", "invoice"), ("PURCHASE_ORDER", "order"))
                  if any(f.way < 3 for f in findLabelled(plain, values, lambda t: labels.numberLabel(t, one) if idea in labels.ideas(t)[0] and not set(labels.ideas(t)[0]) & {"vendor", "customer"} else None, identifier(values)))]
         if len(named) == 1 and items and ("gross_total" in (amounts := findAmounts(blocks, values)) or totalInSentence(blocks, amounts, items, values)) and (named == ["PURCHASE_ORDER"] or any("tax" in labels.ideas(t)[0] for t in texts)):
@@ -125,6 +125,13 @@ def parse(pages, source):
                 if re.match(r"[€£$] ", text) or re.search(r"^0000|(\w)\1{5}", text):  # OCR miscounts "000000", and a sign belongs to an amount
                     gaps.append(f"{name} of item {n}")
         gaps += [f"unit of item {n}" for n, item in enumerate(items, 1) if re.search(r"\d|\s[Il|]$", item.unit or "")]  # "EA 1": the line between two columns
+        units = [n for n, item in enumerate(items, 1) if item.unit]
+        if "unit" not in names and len(units) < len(items) / 2:  # a speck beside a number looks like a letter
+            gaps += [f"unit of item {n}" for n in units]
+        if kind == "INVOICE" and header["net_total"] is None and items and None not in (total := [i.line_total for i in items]) and any(
+                len(r.cells) > 1 and values.number(r.cells[-1].text) is not None and abs(values.number(r.cells[-1].text) - sum(total)) <= TOLERANCE and re.search(r"[^\W\d]{3}", r.cells[-2].text)
+                and labels.amountLabel(r.cells[-2].text) is None and not CARRY.match(re.sub(r"\W+", " ", fold(r.cells[0].text)).strip()) for _, rows in blocks for r in rows):
+            gaps.append("net_total")  # the sum of the items is printed, but its label is not readable
         gaps += [name for name in ("document_number", "vendor_id") if re.search(r"(\w)\1{5}", header[name] or "")]
         gaps += readTwice(header, items, [d for p in pages for d in p.doubts], values)
         if gaps:

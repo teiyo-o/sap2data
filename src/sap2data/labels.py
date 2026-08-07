@@ -93,7 +93,7 @@ def _unglue(word):
         return ()
     for end in range(len(word), 1, -1):
         part = word[:end]
-        found = (KNOWN[part],) if part in KNOWN and (end > 3 or part in SHORT) else () if part in GLUED or part in ("with", "us", "by", "on", "in") else None
+        found = (KNOWN[part],) if part in KNOWN and (end > 3 or part in SHORT) else () if part in GLUED or len(part) > 4 and part in FILLERS or part in ("with", "us", "by", "on", "in") else None
         if part in ("no", "nr"):
             found = ("number",)
         if found is not None and (rest := _unglue(word[end:])) is not None:
@@ -126,7 +126,7 @@ def _word(word):
 @lru_cache(4096)
 def ideas(text):
     """([the ideas in their order], number of unknown words)."""
-    text = re.sub(r"(?<=[a-z)])(?=(?:EUR|USD|GBP|CAD|CHF)\b)", " ", text)  # OCR: "Total netGBP"
+    text = re.sub(r"(?:(?<=[a-z)])|(?<=GST|HST|PST|QST|VAT|TVA|TPS|TVQ|TVH))(?=(?:EUR|USD|GBP|CAD|CHF)\b)", " ", text)  # OCR: "Total netGBP"
     text = re.sub(r"\bn\W{0,2}o\b\.?", "no ", re.sub(r"\bq\.?\s?t(e|y)\b", r"qt\1", fold(re.sub(r"[nN][°º]s\b", "no", text))))
     text = re.sub(r"\bto be paid\b", "payable", text)
     text = re.sub(r"\bi'(?=[aeiouh])", "l'", text)  # OCR: "I'article"

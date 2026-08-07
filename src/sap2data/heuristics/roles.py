@@ -18,6 +18,10 @@ def rowFits(row, values):
             factors += [x * y for x in factors[1:] for y in factors[1:]]
             if any(abs(q * p * f - t) <= slack(q * f, p) for f in factors):
                 return a, b, c
+    cents = lambda cell: re.search(r"[.,]\d\d(?!\d)", cell.text)
+    for (a, q), (b, p), (c, t) in permutations(numbers, 3):  # the total can be the first column. Then only the price and the total have cents
+        if c.x0 < min(a.x0, b.x0) and cents(b) and cents(c) and not cents(a) and q != 1 and abs(q * p - t) <= slack(q, p):
+            return a, b, c
     return None
 
 def factor(line, columns, values):
@@ -138,6 +142,9 @@ def unknownColumns(columns, lines, roles, values):
     found = set()
     for c, column in enumerate(columns):
         texts = [t for line in lines if (t := line.texts[c].strip())]
+        if column.name in NUMERIC and c not in roles.values() and sum(bool(re.search(r"[^\W\d]", t) and re.search(r"\d", t)) for t in texts) > 0.5 * len(lines):
+            found.add(f'"{column.heading}" holds more than one value')  # "M 471.39": two columns that were read as one
+            continue
         if column.name and (column.name != "other" or column.heading) or c in roles.values() or not texts or set(texts) <= CURRENCIES:
             continue
         numbers = all(values.number(t) is not None for t in texts)

@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from statistics import median
 from .. import labels
 from ..labels import fold
-from .constants import EXTRA, HEADING, NOTES, NUMERIC
+from .constants import CURRENCIES, EXTRA, HEADING, NOTES, NUMERIC
 
 @dataclass
 class Column:
@@ -158,6 +158,18 @@ def findHead(rows, index, values):
             best = (score, columns, size)
     return best
 
+def withUnit(columns, rows, values):
+    """OCR can bring two headings together: "Unit List price". If a unit and a price stand below it in every row, these are two columns."""
+    for n, column in enumerate(columns):
+        if column.name != "unit_price" or any(c.name == "unit" for c in columns) or not re.match(r"\W*(?:unit|unite|um|uq)\b", fold(column.heading)):
+            continue
+        below = [[w for c in row.cells for w in c.words if w.x0 < column.x1 and column.x0 < w.x1] for row in rows]
+        below = [words for words in below if any(values.number(w.text) is not None for w in words)]
+        if below and all(len(w) == 2 and re.fullmatch(r"[^\W\d]{1,5}\.?", w[0].text) and w[0].text not in CURRENCIES and values.number(w[1].text) is not None for w in below):
+            cut = (max(w[0].x1 for w in below) + min(w[1].x0 for w in below)) / 2
+            return [*columns[:n], Column("unit", column.x0, cut, column.heading), Column("unit_price", cut, column.x1, column.heading), *columns[n + 1:]]
+    return columns
+
 def fit(row, columns, values):
     """Give every word of a row to a column, from left to right, and return the text of each column and its place.
 
@@ -235,7 +247,7 @@ def splitQuantity(text, values):
         return number, None
     match = re.fullmatch(r"(-?\d[\d.,' ]*?)\s*[±|/]?\s*([A-Za-zé]{1,5}\.?)", text.strip())
     if match and (number := values.number(match[1])) is not None:
-        return number, match[2]
+        return number, match[2] if match[2] not in ("x", "X") else None  # "5 x 12.00"
     return None, None
 
 def isCount(numbers):
