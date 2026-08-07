@@ -142,7 +142,7 @@ def unknownColumns(columns, lines, roles, values):
     found = set()
     for c, column in enumerate(columns):
         texts = [t for line in lines if (t := line.texts[c].strip())]
-        if column.name in NUMERIC and c not in roles.values() and sum(bool(re.search(r"[^\W\d]", t) and re.search(r"\d", t)) for t in texts) > 0.5 * len(lines):
+        if column.name in NUMERIC and c not in roles.values() and sum(bool(re.search(r"[^\W\d]", t) and re.search(r"\d", t)) and values.number(t) is None for t in texts) > 0.5 * len(lines):
             found.add(f'"{column.heading}" holds more than one value')  # "M 471.39": two columns that were read as one
             continue
         if column.name and (column.name != "other" or column.heading) or c in roles.values() or not texts or set(texts) <= CURRENCIES:

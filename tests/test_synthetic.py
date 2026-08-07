@@ -444,3 +444,30 @@ def test_the_heading_of_a_column_is_no_label():
 def test_a_sign_of_another_currency_beside_the_amounts():
     assert heuristics.otherMoney("GBP", ["10.00 $", "20.00 $", "5.00 £"], False) == "$"
     assert heuristics.otherMoney("CAD", ["10.00 $", "20.00 $"], False) is None
+
+
+def test_a_unit_and_a_price_below_one_heading():
+    """OCR can bring "Unit" and "List price" together. The rows below show that these are two columns."""
+    values = heuristics.Values(["471.39", "346.68"])
+    columns = [heuristics.Column("quantity", 40, 60, "Qty"), heuristics.Column("unit_price", 90, 165, "Unit List price")]
+    rows = rows_of([(40, "540"), (90, "M"), (130, "471.39")], [(40, "890"), (90, "EA"), (130, "346.68")])
+    assert [c.name for c in heuristics.withUnit(columns, rows, values)] == ["quantity", "unit", "unit_price"]
+    rows = rows_of([(40, "540"), (90, "CAD"), (130, "471.39")])
+    assert heuristics.withUnit(columns, rows, values) == columns
+
+
+def test_a_times_sign_is_no_unit():
+    values = heuristics.Values(["12.50"])
+    assert heuristics.splitQuantity("510 x", values) == (510.0, None)
+    assert heuristics.splitQuantity("510 KG", values) == (510.0, "KG")
+
+
+@pytest.mark.parametrize("label", ["Total valueexcluding GSTCAD", "Total hors TPSCAD"])
+def test_the_net_total_without_its_spaces(label):
+    assert labels.amountLabel(label)[0] == "net_total"
+
+
+def test_the_total_in_the_first_column():
+    values = heuristics.Values(["143,707.63", "421.43"])
+    row = rows_of([(40, "143,707.63"), (120, "KG"), (160, "Hex bolt M8"), (300, "421.43"), (400, "341")])[0]
+    assert [c.text for c in heuristics.rowFits(row, values)] == ["341", "421.43", "143,707.63"]
