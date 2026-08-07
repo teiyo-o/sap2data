@@ -103,10 +103,10 @@ def findRoles(columns, lines, values):
     if len(same) > 1 and None not in trio and "unit_price" in first:
         prices = [c for c in range(len(columns)) if columns[c].name in (None, "unit_price") and c not in same and all(values.number(line.texts[c]) is not None for line in lines)] or [first["unit_price"]]
         def far(line, c, p):
-            price, total = values.number(line.texts[p]), values.number(line.texts[trio[2]]) or 0
-            if price is None:  # no price is printed in this line
+            count, price, total = splitQuantity(line.texts[c], values)[0], values.number(line.texts[p]), values.number(line.texts[trio[2]]) or 0
+            if None in (count, price):  # nothing is printed there in this line
                 return abs(total)
-            return min(abs(splitQuantity(line.texts[c], values)[0] * price * f - total) for f in {factor(line, columns, values), 1.0})
+            return min(abs(count * price * f - total) for f in {factor(line, columns, values), 1.0})
 
         def off(c):
             return round(min(sum(far(line, c, p) for line in lines) for p in prices), 4)

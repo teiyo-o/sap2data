@@ -365,6 +365,8 @@ class Form:
         day = datetime.date(2026, self.r.randint(1, 12), self.r.randint(13, 28))
         if self.unclear:
             return day.replace(day=day.month % 12 + 1)
+        if self.date == "short_year" and (self.money == "CAD" or self.two_moneys):  # in Canada, "24/09/26" can begin with the year
+            return day.replace(day=13 + day.day % 7)
         return day.replace(day=day.day - 12) if self.early and not (self.money == "CAD" and (self.lang == "en" or self.both)) else day
 
     def show(self, day, style="label"):

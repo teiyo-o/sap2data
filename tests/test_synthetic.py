@@ -411,6 +411,17 @@ def test_a_date_and_a_time_without_a_space():
     assert heuristics.Values([]).date("11/04/2026112") is None
 
 
+@pytest.mark.parametrize("text, sure", [("24/09/26", False), ("19/09/26", True), ("24/09/2026", True)])
+def test_a_canadian_date_that_can_begin_with_the_year(text, sure):
+    assert heuristics.Values(["Montréal QC H2X 1Y4", "Total 10,00 $", "Devise CAD"]).date(text)[1] == sure
+
+
+def test_a_grid_of_labels_with_values_below_is_no_table():
+    rows = rows_of([(40, "Invoice no."), (200, "Due date"), (380, "Contact")], [(40, "RE-4711"), (200, "26/10/2026"), (380, "Sam Ortega")],
+                   [(40, "Your reference"), (200, "Currency"), (380, "Customer no.")], [(40, "1447277"), (200, "GBP"), (380, "457810")])
+    assert not heuristics.isColumn(rows, 0, rows[0].cells[0], lambda text, inline: text if any(c.isdigit() for c in text) else None)
+
+
 def test_a_lone_s_is_a_dollar_only_where_dollars_are_printed():
     assert ocr.readSigns(rows_of([(40, "12.50S")], [(40, "$")]))[0].cells[0].text == "12.50 $"
     assert ocr.readSigns(rows_of([(40, "12.50S")]))[0].cells[0].text == "12.50S"
