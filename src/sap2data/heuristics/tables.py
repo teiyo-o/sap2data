@@ -14,6 +14,7 @@ class Table:
         self.values, self.columns, self.upper, self.lines, self.open = values, None, None, [], False
         self.unknown = set()  # what stands in columns that nobody understood
         self.starts = {}  # {page: rows of its items}
+        self.steps = []  # how far below an item its further lines stand
 
     def _isSummary(self, rows, index, columns):
         """"Amount paid | Payment document | Date" with one row of values, above the real table."""
@@ -34,7 +35,7 @@ class Table:
         while index < len(rows):
             row = rows[index]
             if levels := twoLevels(rows, index, self.values):
-                self._attach(waiting, None, last)
+                self._attach(waiting, None, last, row)
                 (self.upper, self.columns), self.open, waiting, last = levels, True, [], None
                 index += 2
                 continue
@@ -45,7 +46,7 @@ class Table:
                     outside += rows[index:index + size + 1]
                     index += size + 1
                     continue
-                self._attach(waiting, None, last)
+                self._attach(waiting, None, last, row)
                 self.columns, self.upper, self.open, waiting, last = withUnit(columns, rows[index + size:index + size + 4], self.values), None, True, [], None
                 index += size
                 continue
@@ -58,12 +59,12 @@ class Table:
                 continue
             texts, places = fit(row, self.columns, self.values)
             if self._soFar(row):
-                self._attach(waiting, None, last)
+                self._attach(waiting, None, last, row)
                 waiting, last, self.summed = [], None, True  # what follows does not belong to the item above it
                 outside.append(row)
                 continue
             if isTotal(row, self.values) and not self._goesOn(row) or self._sumsUp(row) or self._isRate(row):
-                self._attach(waiting, None, last)
+                self._attach(waiting, None, last, row)
                 self.open, waiting, last = False, [], None
                 outside.append(row)
                 continue
@@ -162,8 +163,8 @@ class Table:
                 return False
         return True
 
-    def _attach(self, waiting, following, last):
-        """Rows without amounts are more text of the item before or after them. The widest space tells where one item ends."""
+    def _attach(self, waiting, following, last, end=None):
+        """Rows without amounts are more text of the item before or after them. The widest space tells where one item ends. end: the row that ends the table."""
         if not self.upper:
             stop = next((n for n, (row, _) in enumerate(waiting) if not self._textOnly(row)), None)
             if stop is not None and not following:
@@ -175,14 +176,31 @@ class Table:
         if last and following:
             cut = max(range(len(spaces)), key=lambda n: (round(spaces[n] / max(spaces), 1), n))
         elif last:
-            cut = next((n for n, s in enumerate(spaces) if s > 1.7 * waiting[0][0].height), len(waiting))
+            cut = next((n for n, s in enumerate(spaces) if s > 1.7 * waiting[0][0].height), len(waiting)) or self._furtherDown(waiting, spaces, last, end)
         else:  # the top of a page: text that starts closer than a line above the amounts belongs to them
             cut = 0 if following and spaces[-1] < waiting[-1][0].height else len(waiting)
+        if last and following:
+            self.steps += spaces[:cut]
         for n, (_, texts) in enumerate(waiting):
             if n < cut and self.lines:
                 self.lines[-1].extra.append((1, texts))
             elif n >= cut and following:
                 following[1].extra.append((0, texts))
+
+    def _furtherDown(self, waiting, spaces, last, end):
+        """How many lines belong to the last item, when they stand further below it than usual: as far as below the items before it."""
+        row = waiting[0][0]
+        if len(row.cells) != 1 or spaces[0] > 2.6 * row.height or re.search(r"[.!:]$", row.text) or not any(abs(c.x0 - row.cells[0].x0) < 0.3 * row.height and re.search(r"[^\W\d]{2}", c.text) for c in last.cells):
+            return 0
+        if self.steps:
+            return next((n for n, s in enumerate(spaces) if s > max(self.steps) + 0.2 * row.height), len(waiting))
+        if len(self.lines) > 1:
+            return 0  # the other items have no such line
+        after = waiting[1][0] if len(waiting) > 1 else end
+        if after is None or after.top - row.top >= 1.7 * (row.top - last.top):
+            return 1
+        self.unknown.add(f'"{row.text[:40]}" could belong to the item above it')
+        return 0
 
     def items(self):
         """The items of all tables. Lines below headings of another order have columns of their own."""
