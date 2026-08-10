@@ -130,7 +130,7 @@ def improve(document, pages):
 
 
 def _improve(document, pages):
-    values = heuristics.Values([c.text for p in pages for r in p.rows for c in r.cells])
+    values = heuristics.readValues(pages)
     best, used, doubtful = document, [], []
     if document.document_type not in ("PAYMENT_ADVICE", "STOCK_LIST") and not _addsUp(document):
         items = _items(pages, values)

@@ -127,14 +127,19 @@ def findRoles(columns, lines, values):
     def texty(c):  # more like words than like a code
         return sum(len(re.findall(r"[A-Za-zÀ-ÿ]{3,}", line.texts[c])) - 2 * bool(re.fullmatch(r"\S*\d\S*", line.texts[c])) for line in lines)
     if "description" not in first:  # the column with the most words
-        free = [c for c in range(len(columns)) if (c not in first.values() or c == first.get("material")) and columns[c].name in (None, "description", "material")]
+        free = [c for c in range(len(columns)) if (c not in first.values() or c in (first.get("material"), first.get("item_no"))) and columns[c].name in (None, "description", "material", "item_no")]
         best = max(free, key=texty, default=None)
         if best is not None and texty(best) > 0:
-            if best == first.get("material"):
-                del first["material"]
+            for name in ("material", "item_no"):  # "Item" is the name of the goods here
+                if best == first.get(name):
+                    del first[name]
             if others := [c for c in roles.get("material", []) if c != best]:
                 first["material"] = others[0]
             first["description"] = best
+    if "item_no" in first and "material" not in first:  # "Item" above codes, and not above the numbers of the lines
+        codes = [t for line in lines if (t := line.texts[first["item_no"]])]
+        if codes and all(re.search(r"[^\W\d]", t) and len(t) > 3 or re.fullmatch(r"\d{4,}", t) and not re.match(r"0*\d{1,4}$", t) for t in codes):
+            first["material"] = first.pop("item_no")
     return first
 
 def unknownColumns(columns, lines, roles, values):

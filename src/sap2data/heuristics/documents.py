@@ -4,7 +4,7 @@ from ..labels import fold
 from .constants import MONTHS, OTHER_WORDS, OUR_WORDS
 from .fields import findAmounts, findNumber, findType
 from .tables import Table
-from .values import Values
+from .values import readValues
 
 def withoutCopies(pages):
     """The pages without those that print an earlier page once more, such as "Original" and "Copy"."""
@@ -25,7 +25,7 @@ def withoutCopies(pages):
 def splitDocuments(pages):
     """A file can hold several documents. A new one starts on a page with a title and a number of its own, or where the pages are counted from 1 again."""
     pages = withoutCopies(pages)
-    parts, values = [], Values([c.text for p in pages for r in p.rows for c in r.cells])
+    parts, values = [], readValues(pages)
     known = None
     for page in pages:
         kind, titled = findType([page])

@@ -8,15 +8,16 @@ from .constants import CARRY, FOREIGN, OTHER_KIND
 from .currency import SIGN_ONLY, findCurrency
 from .discovery import discover, itemsFromGrid
 from .documents import above, foreign, readTwice
-from .fields import findAmounts, findBoth, findInSentences, findLabelled, findNumber, findPlaceAndDate, findType, identifier, isTotal
+from .fields import findAmounts, findBoth, findInSentences, findLabelled, findNumber, findPlaceAndDate, findType, identifier, isTotal, segments
+from .roles import rowFits
 from .tables import Table
 from .totals import pickTotals, totalInSentence, totalsByMath
-from .values import Values
+from .values import readValues
 
 def parse(pages, source):
     """Turn the pages of one document into a checked SapDocument."""
     texts = [c.text for p in pages for r in p.rows for c in r.cells]
-    values = Values(texts)
+    values = readValues(pages)
     notes = [n for p in pages for n in p.notes]
     kind, titled = findType(pages)
 
@@ -138,6 +139,21 @@ def parse(pages, source):
             notes.append(f"{UNREADABLE}: {', '.join(gaps[:10])}{' and more' if len(gaps) > 10 else ''}")
     return SapDocument(**header, items=items, metadata=Metadata(source_file=source, pages=len(pages), first_page=pages[0].number, extraction_tier=tier, confidence_notes=notes))
 
+def couldBeProven(rows, pages, values):
+    """Could an answer about these rows ever be confirmed? Every row must add up, or the sum of a column must be printed below them."""
+    if all(rowFits(row, values) for row in rows):
+        return True
+    if len(rows) < 2:
+        return False
+    numbers = {n for p in pages for r in p.rows if not any(r is row for row in rows) for _, found in segments(r, values) for n in found}
+    ends = {}  # {the right end of a column: its sum}
+    for row in rows:
+        for cell in row.cells:
+            if (n := values.number(cell.text)) is not None:
+                key = next((k for k in ends if abs(k - cell.x1) < 1.5 * row.height), cell.x1)
+                ends[key] = ends.get(key, 0) + n
+    return any(total and abs(total - n) <= TOLERANCE for total in ends.values() for n in numbers)
+
 def guessTable(pages, values):
     """(table without names, headings) for the language model: the rows that look most like items, whatever their headings say."""
     rows = [(page, n, row) for page in pages for n, row in enumerate(page.rows)
@@ -150,6 +166,8 @@ def guessTable(pages, values):
         key = next((k for k in groups if abs(k - entry[2].cells[-1].x1) < 1.5 * entry[2].height), entry[2].cells[-1].x1)
         groups.setdefault(key, []).append(entry)
     rows = max(groups.values(), key=len)
+    if not couldBeProven([row for _, _, row in rows], pages, values):
+        return None
     spans = []
     for _, _, row in rows:
         for cell in row.cells:

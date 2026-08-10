@@ -7,9 +7,9 @@ from .constants import AMOUNTS, CARRY, CURRENCIES, EXTRA, FOREIGN, HEADING, HEAD
 from .currency import DOLLARS, SIGN_ONLY, findCurrency, otherMoney
 from .discovery import discover, itemsFromGrid, nameByContent, withoutColumns
 from .documents import above, foreign, readTwice, splitDocuments, withoutCopies
-from .fields import Found, findAmounts, findBoth, findInSentences, findLabelled, findNumber, findPlaceAndDate, findType, identifier, isColumn, isNumber, isTotal, labelPairs, meaning, segments
-from .parser import guessTable, parse
+from .fields import Found, findAmounts, findBoth, findInSentences, findLabelled, findNumber, findPlaceAndDate, findType, identifier, isColumn, isNumber, isTotal, labelPairs, meaning, numberBelow, segments
+from .parser import couldBeProven, guessTable, parse
 from .roles import WHICH, discountInPercent, factor, findRoles, fixQuantity, mathRows, rowFits, unknownColumns, wholeAndBroken
 from .tables import Table, twoLevels
 from .totals import pickTotals, totalInSentence, totalsByMath
-from .values import CANADA, PLACES, RATE, Values, WEEKDAY, whichDollar
+from .values import BROKEN_PLACE, CANADA, DELIVER_TO, PLACES, RATE, Values, WEEKDAY, addresses, linesBelow, readValues, whichDollar

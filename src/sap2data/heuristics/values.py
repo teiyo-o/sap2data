@@ -26,17 +26,60 @@ PLACES = {"CAD": re.compile(r"\b[ABCEGHJ-NPR-TVXY]\d[A-Z] ?\d[A-Z]\d\b|\bCanada\
           "USD": re.compile(r"\b(?:A[KLRZ]|C[AOT]|D\.?C|DE(?=\.? 19[789])|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])(?:\.? |\.)\d{5}(?:-\d{4})?\b|\bU\.?S\.?A\b|\bUnited States\b|États-Unis"),
           "other": re.compile(r"\b(?:Australi[ae]|New Zealand|Nouvelle-Zélande|Singap(?:ore|our)|Hong ?Kong|Taiwan|M[eé]xi(?:co|que)|Brazil|Brésil|Argentin[ae]|Chil[ei]|Colomb[i]?[ae]|Jamai(?:ca|que)|Barbad(?:os|e)|Bahamas)\b", re.I)}
 
-def whichDollar(text):
-    """"$" is used in many countries. The taxes or the addresses must tell which one it is: "CAD", "USD", or None if nothing proves it."""
+BROKEN_PLACE = re.compile(r"(?:\b(?:United|New|Hong|[EÉ]tats)-?|,\s*[A-Z]{2})$")  # the rest of the name or the postal code stands on the next line
+
+DELIVER_TO = re.compile(r"\W*(?:ship(?:ped)? to|deliver(?:ed|y)? to|(?:delivery|shipping) address|livr(?:er|e|aison) a|adresse de (?:livraison|l'expedition)|destinataire de la livraison)\b")
+
+def whichDollar(text, sure=None):
+    """"$" is used in many countries. The taxes or the addresses must tell which one it is: "CAD", "USD", or None if nothing proves it.
+
+    sure: the text without the address of the delivery. Shops outside of Canada also deliver there, and keep their own dollar.
+    """
     if CANADA.search(text):
         return "CAD"
     found = [name for name, place in PLACES.items() if place.search(text)]
+    if found == ["CAD"] and sure is not None and not PLACES["CAD"].search(sure):
+        return None
     return found[0] if len(found) == 1 and found != ["other"] else None
+
+def linesBelow(rows, index, cell):
+    """The cells that continue this one: each starts at the same place, on the next line."""
+    last = rows[index]
+    for row in rows[index + 1:]:
+        if row.top - last.bottom > 1.2 * last.height:
+            return
+        if below := next((c for c in row.cells if abs(c.x0 - cell.x0) < 0.5 * row.height), None):
+            yield below
+            last = row
+
+def addresses(pages):
+    """(places that are printed on two lines, ids of the cells with the address of the delivery)."""
+    whole, delivery = [], set()
+    for page in pages:
+        for index, row in enumerate(page.rows):
+            for cell in row.cells:
+                if BROKEN_PLACE.search(cell.text) and (below := next(linesBelow(page.rows, index, cell), None)):
+                    if not cell.text[-3:].strip().isupper() or re.fullmatch(r"\d{5}(?:-\d{4})?", below.text):  # "Springfield, IL" and "62704"
+                        whole.append(cell.text + ("" if cell.text.endswith("-") else " ") + below.text)
+                if DELIVER_TO.match(fold(cell.text)):
+                    delivery.add(id(cell))
+                    for below in linesBelow(page.rows, index, cell):
+                        if below.text.endswith(":"):
+                            break
+                        delivery.add(id(below))
+    return whole, delivery
+
+def readValues(pages):
+    """The Values of these pages."""
+    cells = [c for p in pages for r in p.rows for c in r.cells]
+    whole, delivery = addresses(pages)
+    return Values([c.text for c in cells], whole, "  ".join(c.text for c in cells if id(c) not in delivery) if delivery else None)
 
 class Values:
     """How this document writes numbers and dates. Decided once, from everything in it."""
 
-    def __init__(self, texts):
+    def __init__(self, texts, whole=(), sure=None):
+        """whole: places that are printed on two lines. sure: all texts without the address of the delivery."""
         joined = "  ".join(texts)
         amounts = re.sub(r"(?<!\d)\d{1,4}([-./])\d{1,2}\1\d{2,4}(?!\d)", "", joined)  # without the dates
         marks = Counter(m[-3] for m in re.findall(r"(?<![\d.,])\d[\d.,' ]*[.,]\d\d(?![\d.,])", amounts))
@@ -45,7 +88,7 @@ class Values:
         self.mark = "," if marks[","] > marks["."] else "."
         numeric = [(int(a), int(b)) for a, b in re.findall(r"(?<!\d)(\d{1,2})[-./](\d{1,2})[-./]\d{4}(?!\d)", joined)]
         first, second = any(a > 12 for a, _ in numeric), any(b > 12 for _, b in numeric)
-        self.dollar, plain = whichDollar(joined), "  ".join(fold(t) for t in texts if len(t.split()) < 8)  # the labels, not the small print
+        self.dollar, plain = whichDollar("  ".join([joined, *whole]), sure), "  ".join(fold(t) for t in texts if len(t.split()) < 8)  # the labels, not the small print
         local = "  ".join(t for t in texts if not RATE.search(fold(t)))  # without "Total in USD at a rate of 1.0835"
         europe = not re.search(r"\$|\b(?:USD|CAD)\b", local) and (re.search(r"[€£₹]|\b(?:VAT|TVA)\b|T\.V\.A", joined) or any(code in CURRENCIES for code in re.findall(r"\b[A-Z]{3}\b", local)))
         french = len(re.findall(r"\b(?:facture|commande|montant|quantite|qte|prix|fournisseur|livraison|numero|taxes|paiement|unitaire|du|des|le|la|les|sur|et)\b", plain))

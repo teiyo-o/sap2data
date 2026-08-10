@@ -199,8 +199,11 @@ class Table:
         percent = discountInPercent(columns, lines, roles, self.values)
         self.unknown |= unknownColumns(columns, lines, roles, self.values)
         result = []
+        named = roles.get("material", roles.get("item_no")) if "description" not in roles else None  # the name can stand below the code
         for line in lines:
             item = {}
+            if named is not None and (below := [t[named] for side, t in line.extra if side and named < len(t) and re.search(r"[^\W\d]{3}", t[named]) and not isNote(t[named])]):
+                item["description"] = " ".join(below)
             for name, c in roles.items():
                 if name == "date":
                     if day := self.values.date(line.texts[c]):

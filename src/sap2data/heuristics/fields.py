@@ -17,6 +17,8 @@ class Found:
 
 _TITLE_NUMBER = re.compile(r"(?=\S*\d)[A-Za-z0-9][\w/.\-]*$")
 
+_MARKED_NUMBER = re.compile(r"(?:#|n[o°º]?\.?|nr\.?)\s*((?=\S*\d)[A-Za-z0-9][\w/.\-]*)", re.I)
+
 def isNumber(token, values):
     """Is this word an amount, and not a part of a label, such as "21)" or a rate?"""
     return bool(re.search(r"\d[.,](?:\d\d|-|–)", token)) and values.number(token) is not None
@@ -235,12 +237,23 @@ def findPlaceAndDate(blocks, values):
     best = found.get(True) or (found.get(False) if not labelled else None) or []
     return best if len({f.value[0] for f in best}) == 1 else []
 
+def numberBelow(rows, index, title):
+    """"# 36258" close below the title, with nothing else that says what it is: the number of the document. None if there are two."""
+    found = set()
+    for n, row in enumerate(rows[index + 1:], index + 1):
+        if row.top - rows[index].bottom > 3 * max(w.height for w in title.words):
+            break
+        for at, cell in enumerate(row.cells):
+            if (cell.x0 < title.x1 and title.x0 < cell.x1) and (match := _MARKED_NUMBER.fullmatch(cell.text)) and not (at and re.search(r"[^\W\d]", row.cells[at - 1].text) and cell.x0 - row.cells[at - 1].x1 < 4 * row.height):
+                found.add(match[1])
+    return found.pop() if len(found) == 1 else None
+
 def findType(pages):
     """(type, "OTHER" or None, number) from the title: the largest text that is only the name of a kind of document, and maybe its number."""
     found = []
     usual = median([w.height for p in pages[:2] for r in p.rows for c in r.cells for w in c.words] or [1])
     for page in pages[:2]:
-        for row in page.rows:
+        for index, row in enumerate(page.rows):
             if sum(labels.columnLabel(c.text) is not None for c in row.cells) > 2:
                 continue  # the heading of a table
             whole = [Cell(row.text, row.cells[0].x0, row.cells[-1].x1, [w for c in row.cells for w in c.words])] if 1 < len(row.cells) <= 3 else []
@@ -260,7 +273,7 @@ def findType(pages):
                 if kind == "OTHER":  # "Delivery note 8046501052" in small letters is a reference
                     sure = height > 1.15 * usual or len(row.cells) == 1 and not rest and ":" not in cell.text
                 if kind and (sure or height > 1.2 * usual):
-                    found.append((round(height * (1 if not rest else 0.8) * (1 if sure else 0.7), 1), -page.number, -row.top, kind, rest))
+                    found.append((round(height * (1 if not rest else 0.8) * (1 if sure else 0.7), 1), -page.number, -row.top, kind, rest or numberBelow(page.rows, index, cell)))
     return max(found, key=lambda f: f[:3])[3:] if found else (None, None)
 
 def findBoth(blocks, values, kind):
