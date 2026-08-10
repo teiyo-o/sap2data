@@ -239,6 +239,15 @@ TRICKS = {
     "recap_after": dict(recap="after", kind="INVOICE"),
     "beside_the_totals": dict(beside_sums=True, totals="stack"),
     "numbers_left": dict(left_numbers=True, items="table"),
+    # --- bills of small shops
+    "marked_number": dict(number="mark"),
+    "marked_number_right": dict(number="mark", title="right"),
+    "goods_as_item": dict(goods="item", items="table"),
+    "more_below": dict(more_below=True, items="table"),
+    "text_below_code": dict(goods="code", items="table"),
+    "shop_bill": dict(number="mark", title="right", goods="item", more_below=True, items="table", kind="INVOICE"),
+    "address_on_two_lines": dict(dollar=True, buyer="USD", lang="en", money="USD", kind="INVOICE", tax="one", rotated=False),
+    "delivery_to_canada": dict(dollar=True, buyer="CAD", lang="en", money="USD", kind="INVOICE", tax="one", rotated=False),
 }
 
 
@@ -255,7 +264,8 @@ class Form:
                     refs=False, caps=False, reorder=False, carry=False, trap_name=False, amounts="plain", cover=False, money_column=False, wide_rows=False, address=False, copy=False, summary=False, headless=False, mirror=False, small_print=False, codes="plain", tax_base=False,
                     short_vendor=False, canada=False, dollar=False, unclear=False, early=r.random() < 0.4, bank=False, in_words=False, balance=False, counts=False,
                     beside=False, slash=False, two_moneys=False, boxed=False, conditions=False, spaced_number=False,
-                    event=False, no_date=False, yours=False, replaces=False, payments=False, instalments=False, recap=None, beside_sums=False, left_numbers=False)
+                    event=False, no_date=False, yours=False, replaces=False, payments=False, instalments=False, recap=None, beside_sums=False, left_numbers=False,
+                    goods=None, more_below=False, buyer=None)
         for name, value in {**plain, **rare, **given}.items():
             setattr(self, name, value)
         if self.kind in ("PAYMENT_ADVICE", "STOCK_LIST") and self.items not in ("table", "pipes"):
@@ -280,6 +290,16 @@ class Form:
             self.ordered = self.reorder = self.headless = self.wide = False
         if self.boxed:  # drawn lines around every cell, and headings that fill them
             self.wrap, self.breaks, self.carry, self.groups, self.serial, self.wide_rows, self.headless = min(self.wrap, 1), False, False, False, False, False, False
+        if self.kind in ("PAYMENT_ADVICE", "STOCK_LIST") or self.items != "table":
+            self.goods, self.more_below = None, False
+        if self.goods or self.more_below:  # these print the text of an item in their own way
+            self.breaks = self.serial = self.headless = self.beside = self.boxed = self.reorder = self.both = False
+            self.wrap = min(self.wrap, 1)
+            self.texts = "plain" if self.goods == "code" else self.texts
+        if self.buyer:
+            self.address = False
+        if self.number == "mark" and (self.title == "none" or self.date == "place"):  # it stands below the title
+            self.title, self.date = "plain" if self.title == "none" else self.title, "label" if self.date == "place" else self.date
         if self.two_moneys:  # prices in one currency, totals in another: nobody can know which one counts
             self.both = self.foreign = self.spoken = self.bank = self.money_column = self.slip = self.canada = self.dollar = self.early = False
         if self.conditions:
@@ -451,6 +471,10 @@ class Form:
                 row["material"] = f"{r.randint(100, 999)} {r.randint(100, 999)} {r.choice('ABCD')}{r.randint(10, 99)}"
             elif self.codes == "sub":
                 row["item_no"] = f"{n // 3 + 1}.{n % 3 + 1}"
+        for row in rows if self.more_below or self.goods == "code" else []:
+            kinds = {"en": ["Chairs, Furniture", "Tools, Workshop", "Phones, Technology", "Paper, Office Supplies"], "fr": ["Chaises, Mobilier", "Outils, Atelier", "Papier, Fournitures"]}[self.lang]
+            row["below"] = [row["description"]] if self.goods == "code" else [r.choice(kinds) + f", {r.choice(['FUR-CH', 'TEC-PH', 'OFF-PA'])}-{r.randint(1000, 9999)}"]
+            row["description"] = row["description"] if self.goods == "code" else f"{row['description']} {row['below'][0]}"
         self.lines = rows
         lines = sum(x["line_total"] for x in rows)
         if self.line_error:  # one quantity is printed wrong
@@ -493,6 +517,8 @@ class Form:
             shown |= {"item_no", "material", "description"}
         if self.beside:
             shown |= {"unit"}
+        if self.goods == "code":
+            shown |= {"description"}
         if kind == "PAYMENT_ADVICE":
             keys = ("item_no", "reference", "reference_date", "discount", "line_total")
         else:
@@ -507,9 +533,9 @@ class Form:
         full = kind == "INVOICE"
         f = lambda v: None if v is None else float(v)
         wrong = self.error or self.line_error
-        complete = self.number != "none" and not self.no_date and items and not self.dollar and not self.unclear and not self.two_moneys
+        complete = self.number != "none" and not self.no_date and items and (not self.dollar or self.buyer == "USD") and not self.unclear and not self.two_moneys
         return dict(document_number=self.number_text if self.number != "none" and kind != "STOCK_LIST" else None, document_type=kind, document_date=None if self.no_date or self.unclear and self.date in ("label", "place") else self.when.isoformat(), vendor_id=self.vendor_text if self.show_vendor else None,
-                    currency=None if self.dollar or self.two_moneys else self.money if kind != "STOCK_LIST" or self.show_currency or "{c}" in self.words["value"] else None, net_total=f(self.net) if full or self.charge_value is not None else None,
+                    currency=None if self.dollar and self.buyer != "USD" or self.two_moneys else self.money if kind != "STOCK_LIST" or self.show_currency or "{c}" in self.words["value"] else None, net_total=f(self.net) if full or self.charge_value is not None else None,
                     tax_amount=f(sum(self.taxes)) if full else None, other_charges=f(self.charge_value), gross_total=f(self.gross) if kind != "STOCK_LIST" else None, items=items,
                     status="MATH_MISMATCH" if wrong and items else "VALID" if complete else "INCOMPLETE")
 
@@ -632,6 +658,13 @@ class Form:
                 for k, line in enumerate([label, "Harrow & Pike", f"{17 + n} Canal Street", "20146 Hamburg"]):
                     self.text(40 + 260 * n, self.y - k * self.step, line, bold=not k)
             self.y -= 5 * self.step + 6
+        if self.buyer:  # narrow columns: the country or the postal code stands alone on the last line
+            place = r.choice({"USD": [["98103, Seattle,", "Washington, United", "States"], ["Dayton, Ohio, United", "States"], ["17 Canal Street", "Springfield, IL", "62704"]],
+                              "CAD": [["17 Canal Street", "Toronto, ON", "M5V 2T6"], ["Montreal,", "Quebec, Canada"]]}[self.buyer])
+            for n, lines in enumerate([["Bill To:", "Sam Ortega"], [r.choice(["Ship To:", "Deliver to:", "Delivery address"]), *place]]):
+                for k, line in enumerate(lines):
+                    self.text(40 + 130 * n, self.y - k * self.step, line, bold=not k)
+            self.y -= 6 * self.step
         if self.balance:  # an older debt that is already paid
             for label, value in ((self.last[2], Decimal("1250.40")), (self.last[3], Decimal("-1250.40"))):
                 self.text(40, self.y, label + self.colon); self.text(330, self.y, self.num(value), "right"); self.y -= self.step
@@ -649,6 +682,9 @@ class Form:
             self.text(40.4, self.y, title, bold=True, size=15)
         if self.date == "place":
             self.text(self.right, self.y, self.show(self.when, "place"), "right")
+        if self.number == "mark":
+            self.y -= 2 * self.step
+            self.text(self.right if self.title == "right" else 40, self.y, r.choice(["# ", "# ", "#", "No. ", "N° "]) + self.number_text, "right" if self.title == "right" else "left", size=r.choice([self.size, 12]))
         self.y -= 2 * self.step
         intro = w[{"INVOICE": "intro", "PURCHASE_ORDER": "intro_po", "PAYMENT_ADVICE": "intro_pay", "STOCK_LIST": "page"}[self.kind]]
         if self.kind != "STOCK_LIST":
@@ -702,6 +738,9 @@ class Form:
                 columns = ["item_no", "quantity", "description", "unit_price", *(["price_per"] if self.per else []), *(["discount_percent"] if self.line_discount else []), "line_total"]
             elif not self.wide and r.random() < 0.5:
                 columns.remove(r.choice(["item_no", "material", "unit"]))
+            if self.goods:  # one column says what is sold: its name or its code
+                columns = [c for c in columns if c not in ("item_no", "material", "description")]
+                columns.insert(0, "description" if self.goods == "item" else "material")
         if self.list_price:
             columns.insert(columns.index("discount_percent") + 1, "net_price")
         if self.ordered:
@@ -716,6 +755,8 @@ class Form:
         widths = dict(money=0.9, net_price=1.8, ordered=1.3, open=1.3, tax_rate=1.1, line_tax=1.7, line_gross=2, item_no=1, material=1.7, description=3.6, quantity=1.6, unit=1, unit_price=1.8, price_per=1.1, discount_percent=1.3, line_total=2, sloc=1.4, moved=1.8, reference=2, reference_date=2, discount=1.8, ours=2)
         if self.beside:
             widths["item_no"] = 0.62
+        if self.goods == "code":
+            widths["material"] = 3.6
         unit, x, self.columns = (self.right - 40) / sum(widths[c] for c in columns), 40, []
         for name in columns:
             self.columns.append((name, x, x + widths[name] * unit - 8))
@@ -731,6 +772,8 @@ class Form:
         if self.slash:  # two lines, and a "/" at the end of the first one
             return {"en": {"reference_date": "Invoice|date", "reference": "Your reference/|Invoice number", "line_total": "Payable|{c}"},
                     "fr": {"reference_date": "Date de|facture", "reference": "Votre référence/|N° de facture", "line_total": "À payer|{c}"}}[self.lang][name].replace("{c}", self.money)
+        if self.goods and name in ("description", "material"):
+            return {"en": "Item", "fr": "Article"}[self.lang]
         if self.beside and name == "item_no":
             return {"en": "NR.", "fr": "N°"}[self.lang]
         if name == "money":
@@ -813,13 +856,13 @@ class Form:
         for n, line in enumerate(self.lines):
             if self.groups and n % 3 == 0:
                 self.text(40, self.y, groups[n // 3 % 3], bold=True); self.y -= self.step + 2
-            text = self.split(line.get("description", ""), next((x1 - x0 for name, x0, x1 in self.columns if name == "description"), 200))
+            text = self.split(line.get("description", "").removesuffix(" " + line["below"][0] if self.more_below else ""), next((x1 - x0 for name, x0, x1 in self.columns if name == "description"), 200))
             space = int((self.y - 70) // self.step)
             if self.breaks and 1 <= space < len(text):  # the rest of the text stands on the next page
                 text, rest = text[:space], text[space:]
             else:
                 rest = []
-                if self.y - (len(text) + self.carry) * self.step < 70:
+                if self.y - (len(text) + self.carry + bool(line.get("below"))) * self.step < 70:
                     if self.carry:
                         self.text(85, self.y, self.more["carry"][0]); self.text(self.total_x, self.y, self.amount(count), "right")
                     self.new_page(); self.table_head()
@@ -845,6 +888,9 @@ class Form:
                 for part in rest:
                     self.text(next(x0 for name, x0, _ in self.columns if name == "description"), self.y, part); self.y -= self.step
                 self.y -= 3
+            if line.get("below"):  # belongs to the item above it
+                self.y += 3
+                self.text(self.columns[0][1] if self.goods else next(x0 for name, x0, _ in self.columns if name == "description"), self.y - (3 if self.goods else 0), line["below"][0]); self.y -= self.step + (14 if self.goods else 6)
             if self.serial and n % 2 == 0:
                 self.y += 3
                 self.text(next(x0 for name, x0, _ in self.columns if name == "description"), self.y, f"{self.more['serial']}: {48210 + n}, {48310 + n}"); self.y -= self.step + 3
