@@ -50,6 +50,7 @@ def readPages(path):
                     rows = ocr.groupRows([ocr.Word(w["text"], w["x0"], w["x1"], w["top"], w["bottom"]) for w in found])
                     content = Page(index + 1, False, rows, [g for g in page.extract_tables() if g and len(g[0]) > 1])
                 else:
+                    llm_fallback.unload()  # never together with the OCR engine
                     rows, notes, doubts = ocr.readScan(path, index)
                     content = Page(index + 1, True, rows, notes=notes, doubts=doubts)
             except Exception as e:
@@ -63,7 +64,7 @@ def readPages(path):
 def parse_many(paths, use_llm=True):
     """Yield (path, SapDocument or ParseError) for many PDFs. A file that holds several documents comes several times in a row.
 
-    Documents that need the language model come last, so that it is loaded once, and never together with the OCR engine.
+    Documents that need the language model come last. It is loaded for the first question, and stays until the end or the next scan.
     """
     waiting = []
     try:
@@ -102,12 +103,10 @@ def _improve(waiting):
             except Exception as e:  # the result of the rules is still good to have
                 document.metadata.confidence_notes.append(f"Tier 3 failed: {type(e).__name__}")
             yield path, document
-    llm_fallback.unload()
-    freeMemory()
 
 
 def parse_documents(path, use_llm=True):
-    """Read one PDF and return its documents, a list of SapDocument."""
+    """Read one PDF and return its documents, a list of SapDocument. For many PDFs use parse_many(), which loads the language model only once."""
     results = [result for _, result in parse_many([path], use_llm)]
     if isinstance(results[0], ParseError):
         raise results[0]
