@@ -62,6 +62,8 @@ def parse(pages, source):
             notes.append(f"There is no title. The labels are those of {'an invoice' if kind == 'INVOICE' else 'a purchase order'}")
     if nameless := [str(n) for n, item in enumerate(items, 1) if item.description and not re.search(r"[^\W\d]", item.description)]:
         unknown = unknown | {f"only a number was found as the name of item {', '.join(nameless[:5])}"}
+    if kind in ("INVOICE", "PURCHASE_ORDER") and (nameless := [str(n) for n, item in enumerate(items, 1) if not (item.description or item.material)]):
+        unknown = unknown | {f"no name was found for item {', '.join(nameless[:5])}"}
     if unknown and kind != "STOCK_LIST":
         notes.append(f"{UNSURE}: {', '.join(sorted(unknown)[:5])}")
     if foreign(texts):

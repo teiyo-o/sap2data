@@ -182,11 +182,23 @@ class Table:
             cut = 0 if following and spaces[-1] < waiting[-1][0].height else len(waiting)
         if last and following:
             self.steps += spaces[:cut]
-        for n, (_, texts) in enumerate(waiting):
+        for n, (row, texts) in enumerate(waiting):
+            texts = self._belowItsColumn(row, texts, self.lines[-1] if n < cut and self.lines else following[1] if following else None)
             if n < cut and self.lines:
                 self.lines[-1].extra.append((1, texts))
             elif n >= cut and following:
                 following[1].extra.append((0, texts))
+
+    def _belowItsColumn(self, row, texts, line):
+        """A long line of text reaches over the columns beside it. It belongs to the column where it starts."""
+        if self.upper or line is None or not line.places or len(row.cells) != 1 or not re.search(r"[^\W\d]{3}", row.text) or len(texts) != len(self.columns) or len(line.places) != len(texts):
+            return texts
+        names = [c.name for c in self.columns]
+        if "description" in names and texts[names.index("description")]:
+            return texts
+        goods = ("description",) if "description" in names else ("material", "item_no", None)
+        c = next((c for c, place in enumerate(line.places) if place and names[c] in goods and abs(place[0] - row.cells[0].x0) < 0.4 * row.height), None)
+        return texts if c is None else [row.text if n == c else "" for n in range(len(texts))]
 
     def _furtherDown(self, waiting, spaces, last, end):
         """How many lines belong to the last item, when they stand further below it than usual: as far as below the items before it."""
@@ -251,6 +263,11 @@ class Table:
                     item[name] = text
             fixQuantity(item, line, roles, self.values)
             result.append(LineItem(**item))
+        sides = [{side for side, _ in line.extra} for line in lines]
+        if sum(1 in s for s in sides) > 0.5 * len(lines):  # the text stands below the items
+            for n, (before, after) in enumerate(zip(sides, sides[1:]), 1):
+                if 1 not in before and 0 in after:
+                    self.unknown.add(f"the text between item {n} and item {n + 1} could belong to either of them")
         if "item_no" not in roles and len(result) > 1:  # "1 Hydraulic hose", "2 Paint": the number of the line is stuck to the text
             name = next((n for n in ("material", "description") if all(re.match(r"\d{1,5}(?:\.\d{1,3})? \S", getattr(i, n) or "") for i in result)), None)
             if name:

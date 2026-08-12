@@ -856,7 +856,7 @@ class Form:
         for n, line in enumerate(self.lines):
             if self.groups and n % 3 == 0:
                 self.text(40, self.y, groups[n // 3 % 3], bold=True); self.y -= self.step + 2
-            text = self.split(line.get("description", "").removesuffix(" " + line["below"][0] if self.more_below else ""), next((x1 - x0 for name, x0, x1 in self.columns if name == "description"), 200))
+            text = [""] if self.goods == "code" else self.split(line.get("description", "").removesuffix(" " + line["below"][0] if self.more_below else ""), next((x1 - x0 for name, x0, x1 in self.columns if name == "description"), 200))
             space = int((self.y - 70) // self.step)
             if self.breaks and 1 <= space < len(text):  # the rest of the text stands on the next page
                 text, rest = text[:space], text[space:]
@@ -889,8 +889,8 @@ class Form:
                     self.text(next(x0 for name, x0, _ in self.columns if name == "description"), self.y, part); self.y -= self.step
                 self.y -= 3
             if line.get("below"):  # belongs to the item above it
-                self.y += 3
-                self.text(self.columns[0][1] if self.goods else next(x0 for name, x0, _ in self.columns if name == "description"), self.y - (3 if self.goods else 0), line["below"][0]); self.y -= self.step + (14 if self.goods else 6)
+                self.y += 16 if self.wide_rows else 3
+                self.text(self.columns[0][1] if self.goods else next(x0 for name, x0, _ in self.columns if name == "description"), self.y - (3 if self.goods else 0), line["below"][0]); self.y -= self.step + (14 if self.goods else 6) + 13 * self.wide_rows
             if self.serial and n % 2 == 0:
                 self.y += 3
                 self.text(next(x0 for name, x0, _ in self.columns if name == "description"), self.y, f"{self.more['serial']}: {48210 + n}, {48310 + n}"); self.y -= self.step + 3
