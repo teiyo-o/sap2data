@@ -12,4 +12,4 @@ from .parser import couldBeProven, guessTable, parse
 from .roles import WHICH, discountInPercent, factor, findRoles, fixQuantity, mathRows, rowFits, unknownColumns, wholeAndBroken
 from .tables import Table, twoLevels
 from .totals import pickTotals, totalInSentence, totalsByMath
-from .values import BROKEN_PLACE, CANADA, DELIVER_TO, PLACES, RATE, Values, WEEKDAY, addresses, linesBelow, readValues, whichDollar
+from .values import BROKEN_PLACE, CANADA, DELIVER_TO, PLACES, RATE, TO_READER, Values, WEEKDAY, addresses, linesBelow, readValues, whichDollar

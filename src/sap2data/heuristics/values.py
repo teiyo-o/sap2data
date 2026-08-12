@@ -28,6 +28,8 @@ PLACES = {"CAD": re.compile(r"\b[ABCEGHJ-NPR-TVXY]\d[A-Z] ?\d[A-Z]\d\b|\bCanada\
 
 BROKEN_PLACE = re.compile(r"(?:\b(?:United|New|Hong|[EÉ]tats)-?|,\s*[A-Z]{2})$")  # the rest of the name or the postal code stands on the next line
 
+TO_READER = re.compile(r"\b(?:thanks?|merci|please|veuillez|we|us|you|yours?|our|nous|vous|votre|vos|notre|nos)\b")  # words of a sentence to the customer, and not of goods
+
 DELIVER_TO = re.compile(r"\W*(?:ship(?:ped)? to|deliver(?:ed|y)? to|(?:delivery|shipping) address|livr(?:er|e|aison) a|adresse de (?:livraison|l'expedition)|destinataire de la livraison)\b")
 
 def whichDollar(text, sure=None):

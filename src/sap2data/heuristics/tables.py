@@ -6,6 +6,7 @@ from .columns import Column, Line, byWords, findHead, fit, isCount, isNote, sett
 from .constants import CARRY, NUMERIC
 from .fields import isTotal, meaning, segments
 from .roles import discountInPercent, findRoles, fixQuantity, mathRows, rowFits, unknownColumns
+from .values import TO_READER
 
 class Table:
     """Collects the items of all pages."""
@@ -190,7 +191,7 @@ class Table:
     def _furtherDown(self, waiting, spaces, last, end):
         """How many lines belong to the last item, when they stand further below it than usual: as far as below the items before it."""
         row = waiting[0][0]
-        if len(row.cells) != 1 or spaces[0] > 2.6 * row.height or re.search(r"[.!:]$", row.text) or not any(abs(c.x0 - row.cells[0].x0) < 0.3 * row.height and re.search(r"[^\W\d]{2}", c.text) for c in last.cells):
+        if len(row.cells) != 1 or spaces[0] > 2.6 * row.height or re.search(r"[.!:]$", row.text) or TO_READER.search(fold(row.text)) or not any(abs(c.x0 - row.cells[0].x0) < 0.3 * row.height and len(c.text) > 3 and not re.search(r"[.,]\d\d\D*$", c.text) for c in last.cells):
             return 0
         if self.steps:
             return next((n for n, s in enumerate(spaces) if s > max(self.steps) + 0.2 * row.height), len(waiting))
