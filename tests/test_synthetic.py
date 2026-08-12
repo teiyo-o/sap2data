@@ -471,3 +471,66 @@ def test_the_total_in_the_first_column():
     values = heuristics.Values(["143,707.63", "421.43"])
     row = rows_of([(40, "143,707.63"), (120, "KG"), (160, "Hex bolt M8"), (300, "421.43"), (400, "341")])[0]
     assert [c.text for c in heuristics.rowFits(row, values)] == ["341", "421.43", "143,707.63"]
+
+
+class OnePage:
+    """A page as it comes out of a PDF, made of [(y, [(x, text), ...]), ...]."""
+    def __init__(self, *lines):
+        self.rows = [row for y, line in sorted(lines, key=lambda x: x[0]) for row in ocr.groupRows([ocr.Word(t, x, x + 5 * len(t), y, y + 9) for x, t in line])]
+        self.number, self.scanned, self.notes, self.grids, self.doubts = 1, False, [], [], []
+
+
+def shop_bill(*more, place="Springfield, IL 62704", below=None):
+    """The bill of a small shop: a marked number below the title, and the goods below "Item"."""
+    lines = [(0, [(40, "Harrow & Pike"), (400, "INVOICE")]), (60, [(400, "Date:"), (450, "2026-03-14")]), (75, [(40, place)]), (110, [(40, "Item"), (250, "Quantity"), (350, "Rate"), (450, "Amount")]),
+             (130, [(40, "Oak chair"), (250, "2"), (350, "$10.00"), (450, "$20.00")]), *([(147, [(40, below)])] if below else []), (200, [(350, "Total:"), (450, "$20.00")])]
+    return heuristics.parse([OnePage(*lines, *more)], "a.pdf")
+
+
+@pytest.mark.parametrize("line, number", [([(400, "# 36258")], "36258"), ([(400, "#36258")], "36258"), ([(400, "N° 36258")], "36258"), ([(355, "Customer"), (402, "# 36258")], None), ([(40, "# 36258")], None), ([(400, "Store # 36258")], None)])
+def test_a_marked_number_counts_only_below_the_title(line, number):
+    document = shop_bill((25, line))
+    assert document.document_number == number and document.metadata.audit_status == ("VALID" if number else "INCOMPLETE")
+
+
+@pytest.mark.parametrize("below, name", [("Chairs, Furniture, FUR-CH-4421", "Oak chair Chairs, Furniture, FUR-CH-4421"), ("Thank you for your business", "Oak chair"), ("Goods are not returnable.", "Oak chair")])
+def test_a_line_below_the_only_item(below, name):
+    item, = shop_bill((25, [(400, "# 36258")]), below=below).items
+    assert (item.item_no, item.description) == (None, name)
+
+
+@pytest.mark.parametrize("first, second, currency", [("Seattle, United", "States", "USD"), ("Springfield, IL", "62704", "USD"), ("Springfield, IL", "62704 Main", None), ("Dubai, United", "Arab Emirates", None), ("Auckland, New", "Zealand", None), ("Toronto, ON", "M5V 2T6", "CAD")])
+def test_an_address_on_two_lines(first, second, currency):
+    assert shop_bill((84, [(40, second)]), place=first).currency == currency
+
+
+@pytest.mark.parametrize("label, currency", [("Ship To:", None), ("Livrer à", None), ("Bill To:", "CAD")])
+def test_a_delivery_to_canada_does_not_make_the_dollar_canadian(label, currency):
+    assert shop_bill((64, [(40, label)]), (86, [(40, "Canada")]), place="Toronto").currency == currency
+
+
+@pytest.mark.parametrize("codes, field", [(["FUR-CH-4421", "OFF-PA-1002"], "material"), (["1", "2"], "item_no"), (["000010", "000020"], "item_no")])
+def test_what_stands_below_item(codes, field):
+    values, columns = heuristics.Values([]), [heuristics.Column(n, 40 + 60 * i, 90 + 60 * i, h) for i, (n, h) in enumerate([("item_no", "Item"), ("quantity", "Quantity"), ("unit_price", "Rate"), ("line_total", "Amount")])]
+    roles = heuristics.findRoles(columns, [heuristics.Line([code, "2", "10.00", "20.00"]) for code in codes], values)
+    assert roles[field] == 0
+
+
+def test_the_model_is_not_asked_about_a_blank_form(monkeypatch):
+    """A date and an amount in one row are no table, and no answer about them could ever be confirmed."""
+    monkeypatch.setattr(llm_fallback, "load", lambda: pytest.fail("the model was loaded"))
+    page = OnePage((0, [(400, "INVOICE")]), (60, [(350, "Date:"), (430, "Jun 5, 2026")]), (75, [(40, "Bill To:"), (350, "Balance Due:"), (450, "$0.00")]), (110, [(40, "Item"), (150, "Quantity"), (350, "Rate"), (450, "Amount")]), (150, [(350, "Total:"), (450, "$0.00")]))
+    document = heuristics.parse([page], "a.pdf")
+    assert document.items == [] and document.metadata.audit_status == "INCOMPLETE"
+    assert llm_fallback.improve(document, [page]) is document
+
+
+def test_the_model_stays_loaded_between_two_files(monkeypatch):
+    from sap2data import parse_many, router
+    seen = []
+    monkeypatch.setattr(router, "MAX_WAITING", 1)
+    monkeypatch.setattr(llm_fallback, "improve", lambda document, pages: seen.append("asked") or document)
+    monkeypatch.setattr(llm_fallback, "unload", lambda: seen.append("unloaded"))
+    pdf = ROOT / "tests" / "samples" / "invoice_unusual_labels.pdf"
+    list(parse_many([pdf, pdf]))
+    assert seen == ["asked", "asked", "unloaded"]
