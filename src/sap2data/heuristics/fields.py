@@ -134,6 +134,7 @@ def findAmounts(blocks, values, currency=None):
 def labelPairs(text, values):
     """[(label, what follows it)] in one cell: "No. 123 Date 1.2.2026" has two. What follows is empty if the value stands elsewhere."""
     text = spread(text)
+    name = lambda words: re.sub(r"^[\s:#–-]+$", "", " ".join(words).strip(" :-–"))  # "Invoice #" keeps its mark, and a lone "#" is no label
     words = [(m[0], m.start()) for m in re.finditer(r"\S+", text)]
     result, start, label = [], 0, []
     for n, (word, at) in enumerate(words):
@@ -143,7 +144,7 @@ def labelPairs(text, values):
             or n + 1 < len(words) and re.match(r"\d", words[n + 1][0]) and fold(word).strip(".,")[:3] in labels.MONTHS and labels.ideas(word)[1]
         if value:
             if label:
-                result.append((" ".join(label).strip(" :#-–"), text[at:]))
+                result.append((name(label), text[at:]))
             label = []
         elif word.endswith(":") or word == ":":
             label.append(word.rstrip(":"))
@@ -154,7 +155,7 @@ def labelPairs(text, values):
         else:
             label.append(word)
     if label and not result:
-        result.append((" ".join(label).strip(" :#-–"), ""))
+        result.append((name(label), ""))
     return result
 
 def isColumn(rows, index, cell, check):
@@ -241,7 +242,7 @@ def findPlaceAndDate(blocks, values):
 def spread(text):
     """"Invoice #4711" and "No.4711" with a space between the mark and the number."""
     text = re.sub(r"\s*#\s*(?=[A-Za-z]{0,5}[-/]?\d)", " # ", text).strip()
-    return re.sub(r"(?<![^\W\d])(n[°º]\.?|n[or]\.)(?=\d)", r"\1 ", text, flags=re.I)
+    return re.sub(r"(?<![^\W\d])(n[°º]\.?|n[or]\.)(?=\S*\d)", r"\1 ", text, flags=re.I)
 
 def numberBelow(rows, index, title):
     """"# 36258" close below the title, with nothing else that says what it is: the number of the document. None if there are two."""
