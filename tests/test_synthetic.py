@@ -534,3 +534,16 @@ def test_the_model_stays_loaded_between_two_files(monkeypatch):
     pdf = ROOT / "tests" / "samples" / "invoice_unusual_labels.pdf"
     list(parse_many([pdf, pdf]))
     assert seen == ["asked", "asked", "unloaded"]
+
+
+@pytest.mark.parametrize("text, number", [("Invoice #36258", "36258"), ("Invoice#36258", "36258"), ("Invoice No.36258", "36258"), ("Invoice No.INV-083929", "INV-083929"), ("Facture n°36258", "36258"), ("Invoice #58", "58"), ("Invoice # 58", "58"), ("Inv. No. 36258", "36258"),
+                                          ("Invoice no: #36258", "36258"), ("Order #36258", None), ("Customer #36258", None), ("PO # 58", None)])
+def test_ways_to_write_the_number(text, number):
+    assert shop_bill((25, [(400, text)])).document_number == number
+
+
+def test_an_item_without_a_name_is_not_certain():
+    page = OnePage((0, [(40, "Harrow & Pike"), (400, "Invoice #36258")]), (60, [(40, "Date: 2026-03-14")]), (75, [(40, "Currency: USD")]), (110, [(40, "Item"), (250, "Quantity"), (350, "Rate"), (450, "Amount")]),
+                   (130, [(40, "1"), (250, "2"), (350, "10.00"), (450, "20.00")]), (200, [(350, "Total:"), (450, "20.00")]))
+    document = heuristics.parse([page], "a.pdf")
+    assert document.metadata.audit_status == "INCOMPLETE" and any("no name was found" in n for n in document.metadata.confidence_notes)
