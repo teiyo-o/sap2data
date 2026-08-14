@@ -11,7 +11,7 @@ IDEAS = {
     "number": "no nr num number numbers numero numeros n # code codes id",
     "date": "date dated dates dt",
     "issued": "issued issue run printed created prepared emission emise emis etablie etabli creation creee cree imprimee imprime edition editee",
-    "invoice": "invoice invoiced invoices invoicing billing billed bill bills facture factures facturation facturee facturees facturer",
+    "invoice": "invoice inv invoiced invoices invoicing billing billed bill bills facture factures facturation facturee facturees facturer",
     "order": "order orders po purchase purchasing commande commandes achat achats",
     "document": "document documents doc docs piece pieces voucher vouchers",
     "payment": "payment payments remittance paiement paiements avis advice notification reglement reglements",

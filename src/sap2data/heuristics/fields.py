@@ -133,6 +133,7 @@ def findAmounts(blocks, values, currency=None):
 
 def labelPairs(text, values):
     """[(label, what follows it)] in one cell: "No. 123 Date 1.2.2026" has two. What follows is empty if the value stands elsewhere."""
+    text = spread(text)
     words = [(m[0], m.start()) for m in re.finditer(r"\S+", text)]
     result, start, label = [], 0, []
     for n, (word, at) in enumerate(words):
@@ -206,7 +207,7 @@ def findInSentences(blocks, values, rankOf, check):
     for page, rows in blocks:
         for row in rows:
             for cell in row.cells:
-                words = cell.text.split()
+                words = spread(cell.text).split()
                 for n, word in enumerate(words):
                     if n < 2 or not re.search(r"\d", word) or (value := check(" ".join(words[n:]), True)) is None:
                         continue
@@ -237,6 +238,11 @@ def findPlaceAndDate(blocks, values):
     best = found.get(True) or (found.get(False) if not labelled else None) or []
     return best if len({f.value[0] for f in best}) == 1 else []
 
+def spread(text):
+    """"Invoice #4711" and "No.4711" with a space between the mark and the number."""
+    text = re.sub(r"\s*#\s*(?=[A-Za-z]{0,5}[-/]?\d)", " # ", text).strip()
+    return re.sub(r"(?<![^\W\d])(n[°º]\.?|n[or]\.)(?=\d)", r"\1 ", text, flags=re.I)
+
 def numberBelow(rows, index, title):
     """"# 36258" close below the title, with nothing else that says what it is: the number of the document. None if there are two."""
     found = set()
@@ -258,7 +264,7 @@ def findType(pages):
                 continue  # the heading of a table
             whole = [Cell(row.text, row.cells[0].x0, row.cells[-1].x1, [w for c in row.cells for w in c.words])] if 1 < len(row.cells) <= 3 else []
             for cell in row.cells + whole:
-                words = cell.text.split()
+                words = spread(cell.text).split()
                 rest = words[-1] if len(words) > 1 and _TITLE_NUMBER.match(words[-1]) else None
                 name = " ".join(words[:-1] if rest else words).strip(" :#.-")
                 if not name or re.search(r"\d", name) or len(words) > 7:
@@ -269,6 +275,8 @@ def findType(pages):
                 kind = labels.titleLabel(name)
                 if not kind and rest:
                     kind = labels.titleLabel(re.sub(r"\s*(?:n\W{0,2}[ro]?|nr|no|num|number|nummer|#)\W*$", "", name, flags=re.I))
+                if rest and re.search(r"(?:#|\bn[°ºor]\.?)\W*$", " ".join(words[:-1]), re.I):
+                    rest = f"#{rest}"  # it is marked as a number, so it can be short
                 sure = labels.ideas(name)[1] == 0
                 if kind == "OTHER":  # "Delivery note 8046501052" in small letters is a reference
                     sure = height > 1.15 * usual or len(row.cells) == 1 and not rest and ":" not in cell.text
@@ -294,6 +302,7 @@ def findBoth(blocks, values, kind):
 
 def identifier(values):
     def check(text, inline):
+        text = re.sub(r"^(?:#|n[°º]\.?|n[or]\.)\s*(?=\S*\d)", "", text.strip(), flags=re.I)  # "Invoice: #4711"
         if (match := re.fullmatch(r"([\w/.-]*\d)((?: \d{2,6}){1,4})", text.strip())) and values.date(text) is None:  # "8999 3998": all of it is the number
             return text.strip() if values.id(match[1]) or re.fullmatch(r"\d{2}", match[1]) else None
         text = text.split()[0] if inline and text.split() else re.split(r"\s+/\s+", text)[0]
@@ -306,10 +315,12 @@ def findNumber(blocks, values, kind, titled=None, others=()):
     for one in [kind] if kind in ("INVOICE", "PURCHASE_ORDER", "PAYMENT_ADVICE") else ["INVOICE", "PURCHASE_ORDER"] if kind != "STOCK_LIST" else []:
         rankOf = lambda text: labels.numberLabel(text, one)
         found = [f for f in findLabelled(blocks, values, rankOf, check)] + [f for f, _ in findBoth(blocks, values, one)]
-        if titled and (number := titled[1:] if titled.startswith("#") else values.id(titled)):  # a marked number can be short: "# 58"
+        if titled and (number := values.id(titled.lstrip("#")) or titled.startswith("#") and re.fullmatch(r"#(\d{1,2})", titled) and titled[1:]):  # a marked number can be short: "# 58"
             found.append(Found(number, 1.8, 1))
         found += findInSentences(blocks, values, rankOf, check)
         found = [f for f in found if f.value not in others]
+        if not found:  # "Invoice no. 58": so short a number needs a label that leaves no doubt
+            found = [f for f in findLabelled(blocks, values, lambda text: 0 if rankOf(text) == 0 else None, lambda text, inline: (re.fullmatch(r"#?\s*(\d{1,2})", text.strip()) or [None, None])[1])]
         if found:
             return min(found, key=lambda f: f.rank).value
     return None

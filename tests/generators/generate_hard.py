@@ -242,6 +242,11 @@ TRICKS = {
     # --- bills of small shops
     "marked_number": dict(number="mark"),
     "marked_number_right": dict(number="mark", title="right"),
+    "glued_mark": dict(number="label", mark=True),
+    "glued_mark_title": dict(number="title", mark=True),
+    "short_number": dict(number="label", short_number=True),
+    "short_number_title": dict(number="title", short_number=True, mark=True),
+    "short_number_below": dict(number="mark", short_number=True),
     "goods_as_item": dict(goods="item", items="table"),
     "more_below": dict(more_below=True, items="table"),
     "text_below_code": dict(goods="code", items="table"),
@@ -265,7 +270,7 @@ class Form:
                     short_vendor=False, canada=False, dollar=False, unclear=False, early=r.random() < 0.4, bank=False, in_words=False, balance=False, counts=False,
                     beside=False, slash=False, two_moneys=False, boxed=False, conditions=False, spaced_number=False,
                     event=False, no_date=False, yours=False, replaces=False, payments=False, instalments=False, recap=None, beside_sums=False, left_numbers=False,
-                    goods=None, more_below=False, buyer=None)
+                    goods=None, more_below=False, buyer=None, mark=False, short_number=False)
         for name, value in {**plain, **rare, **given}.items():
             setattr(self, name, value)
         if self.kind in ("PAYMENT_ADVICE", "STOCK_LIST") and self.items not in ("table", "pipes"):
@@ -414,6 +419,10 @@ class Form:
         self.number_text = r.choice({"INVOICE": ["9{:07d}", "INV-{:06d}", "26/{:05d}"], "PURCHASE_ORDER": ["45{:08d}", "PO{:07d}"], "PAYMENT_ADVICE": ["20{:08d}"], "STOCK_LIST": ["{:06d}"]}[kind]).format(r.randint(1000, 99999))
         if self.spaced_number:
             self.number_text = f"{r.randint(1000, 9999)} {r.randint(1000, 9999)}"
+        if self.kind in ("PAYMENT_ADVICE", "STOCK_LIST"):
+            self.mark = self.short_number = False
+        if self.short_number:
+            self.number_text = str(r.randint(2, 99))
         self.when, self.vendor_text = self.day(), str(r.randint(100_000, 999_999) if not self.short_vendor else r.randint(3, 99))
         rows = []
         for n in range(1, self.rows + 1):
@@ -608,7 +617,12 @@ class Form:
             self.c.saveState(); self.c.translate(300, 420); self.c.rotate(40); self.c.setFillGray(0.85); self.c.setFont(self.bold, 70); self.c.drawCentredString(0, 0, {"en": "COPY", "fr": "COPIE"}[self.lang]); self.c.restoreState()
         fields = []
         if self.number == "label" and self.kind != "STOCK_LIST":
-            fields.append((w[f"no_{self.kind}"], self.number_text))
+            if self.mark:  # "Invoice #4711", "Invoice no.: #4711"
+                fields.append(r.choice([({"en": {"INVOICE": "Invoice", "PURCHASE_ORDER": "Order"}, "fr": {"INVOICE": "Facture", "PURCHASE_ORDER": "Commande"}}[self.lang][self.kind], f"#{self.number_text}"), (w[f"no_{self.kind}"], f"#{self.number_text}")]))
+            elif self.short_number:
+                fields.append(({"en": {"INVOICE": "Invoice no.", "PURCHASE_ORDER": "Order number"}, "fr": {"INVOICE": "Facture n°", "PURCHASE_ORDER": "Commande n°"}}[self.lang][self.kind], self.number_text))
+            else:
+                fields.append((w[f"no_{self.kind}"], self.number_text))
         if self.date != "place" and not self.no_date:
             fields.append((w["date"], self.show(self.when, self.date)))
         if self.show_vendor:
@@ -671,7 +685,7 @@ class Form:
             self.y -= self.step
         title = w[self.kind]
         if self.number == "title":
-            title += f" {self.number_text}"
+            title += (r.choice([" #", " #", " No.", " n°"]) if self.mark else " ") + self.number_text
         if self.title == "spaced":
             title = "  ".join(" ".join(word) for word in title.upper().split())
         if self.title == "right":
