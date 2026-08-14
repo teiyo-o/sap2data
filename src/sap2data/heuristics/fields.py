@@ -273,7 +273,7 @@ def findType(pages):
                 if kind == "OTHER":  # "Delivery note 8046501052" in small letters is a reference
                     sure = height > 1.15 * usual or len(row.cells) == 1 and not rest and ":" not in cell.text
                 if kind and (sure or height > 1.2 * usual):
-                    found.append((round(height * (1 if not rest else 0.8) * (1 if sure else 0.7), 1), -page.number, -row.top, kind, rest or numberBelow(page.rows, index, cell)))
+                    found.append((round(height * (1 if not rest else 0.8) * (1 if sure else 0.7), 1), -page.number, -row.top, kind, rest or (f"#{number}" if (number := numberBelow(page.rows, index, cell)) else None)))
     return max(found, key=lambda f: f[:3])[3:] if found else (None, None)
 
 def findBoth(blocks, values, kind):
@@ -306,7 +306,8 @@ def findNumber(blocks, values, kind, titled=None, others=()):
     for one in [kind] if kind in ("INVOICE", "PURCHASE_ORDER", "PAYMENT_ADVICE") else ["INVOICE", "PURCHASE_ORDER"] if kind != "STOCK_LIST" else []:
         rankOf = lambda text: labels.numberLabel(text, one)
         found = [f for f in findLabelled(blocks, values, rankOf, check)] + [f for f, _ in findBoth(blocks, values, one)]
-        found += [Found(values.id(titled), 1.8, 1)] if titled and values.id(titled) else []
+        if titled and (number := titled[1:] if titled.startswith("#") else values.id(titled)):  # a marked number can be short: "# 58"
+            found.append(Found(number, 1.8, 1))
         found += findInSentences(blocks, values, rankOf, check)
         found = [f for f in found if f.value not in others]
         if found:
