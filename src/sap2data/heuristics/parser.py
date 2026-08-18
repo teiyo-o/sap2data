@@ -115,7 +115,9 @@ def parse(pages, source):
         notes.append(f"{UNSURE}: a label for the net total is printed, but its value was not found")
     tier = "OCR_HEURISTIC" if any(p.scanned for p in pages) else "VECTOR_HEURISTIC"
     if tier == "OCR_HEURISTIC":  # what OCR overlooked must not go unnoticed
-        gaps = [f"{name} of item {n}" for name in ("item_no", "material", "description") if name in names for n, item in enumerate(items, 1) if not getattr(item, name)]
+        goods = {"item_no", "material"} if "description" not in names and items and all(i.description for i in items) else set()  # "Item" was the heading of the goods
+        goods = {name for name in goods if not any(getattr(i, name) for i in items)}
+        gaps = [f"{name} of item {n}" for name in ("item_no", "material", "description") if name in names - goods for n, item in enumerate(items, 1) if not getattr(item, name)]
         if kind in ("INVOICE", "PURCHASE_ORDER") and items and all(i.quantity is None and i.unit_price is None for i in items):
             gaps.append("quantity and price of all items")
         if re.match(r"P0", header["document_number"] or ""):
