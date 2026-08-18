@@ -265,8 +265,8 @@ class Table:
             result.append(LineItem(**item))
         sides = [{side for side, _ in line.extra} for line in lines]
         if sum(1 in s for s in sides) > 0.5 * len(lines):  # the text stands below the items
-            for n, (before, after) in enumerate(zip(sides, sides[1:]), 1):
-                if 1 not in before and 0 in after:
+            for n, (before, line) in enumerate(zip(sides, lines[1:]), 1):
+                if 1 not in before and any(side == 0 and any(t and c < len(line.texts) and line.texts[c] for c, t in enumerate(texts)) for side, texts in line.extra):  # it has a name already
                     self.unknown.add(f"the text between item {n} and item {n + 1} could belong to either of them")
         if "item_no" not in roles and len(result) > 1:  # "1 Hydraulic hose", "2 Paint": the number of the line is stuck to the text
             name = next((n for n in ("material", "description") if all(re.match(r"\d{1,5}(?:\.\d{1,3})? \S", getattr(i, n) or "") for i in result)), None)

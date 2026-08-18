@@ -197,6 +197,8 @@ def findLabelled(blocks, values, rankOf, check):
                             break
                         under = [c for c in below.cells if c.x0 < cell.x1 and cell.x0 < c.x1 or abs(c.x0 - cell.x0) < row.height or abs(c.x1 - cell.x1) < row.height]
                         if under:
+                            if _MARKED_NUMBER.fullmatch(under[0].text) and hasOwnLabel(below, next(n for n, c in enumerate(below.cells) if c is under[0])):
+                                break  # "Customer | # 4711"
                             if rowFits(below, values) is None and not isColumn(rows, index, cell, check) and (value := check(under[0].text, False)) is not None:  # not the heading of a column
                                 found.append(Found(value, rank, page, 2))
                             break
@@ -244,6 +246,10 @@ def spread(text):
     text = re.sub(r"\s*#\s*(?=[A-Za-z]{0,5}[-/]?\d)", " # ", text).strip()
     return re.sub(r"(?<![^\W\d])(n[°º]\.?|n[or]\.)(?=\S*\d)", r"\1 ", text, flags=re.I)
 
+def hasOwnLabel(row, at):
+    """Does a label stand close before this cell, such as "Customer" before "# 4711"?"""
+    return at > 0 and bool(re.search(r"[^\W\d]", row.cells[at - 1].text)) and row.cells[at].x0 - row.cells[at - 1].x1 < 4 * row.height
+
 def numberBelow(rows, index, title):
     """"# 36258" close below the title, with nothing else that says what it is: the number of the document. None if there are two."""
     found = set()
@@ -251,7 +257,7 @@ def numberBelow(rows, index, title):
         if row.top - rows[index].bottom > 3 * max(w.height for w in title.words):
             break
         for at, cell in enumerate(row.cells):
-            if (cell.x0 < title.x1 and title.x0 < cell.x1) and (match := _MARKED_NUMBER.fullmatch(cell.text)) and not (at and re.search(r"[^\W\d]", row.cells[at - 1].text) and cell.x0 - row.cells[at - 1].x1 < 4 * row.height):
+            if (cell.x0 < title.x1 and title.x0 < cell.x1) and (match := _MARKED_NUMBER.fullmatch(cell.text)) and not hasOwnLabel(row, at):
                 found.add(match[1])
     return found.pop() if len(found) == 1 else None
 
