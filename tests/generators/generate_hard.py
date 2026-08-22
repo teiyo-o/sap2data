@@ -247,6 +247,8 @@ TRICKS = {
     "short_number": dict(number="label", short_number=True),
     "short_number_title": dict(number="title", short_number=True, mark=True),
     "short_number_below": dict(number="mark", short_number=True),
+    "joined_headings": dict(joined=True, items="table"),
+    "joined_headings_advice": dict(joined=True, kind="PAYMENT_ADVICE"),
     "goods_as_item": dict(goods="item", items="table"),
     "more_below": dict(more_below=True, items="table"),
     "text_below_code": dict(goods="code", items="table"),
@@ -270,7 +272,7 @@ class Form:
                     short_vendor=False, canada=False, dollar=False, unclear=False, early=r.random() < 0.4, bank=False, in_words=False, balance=False, counts=False,
                     beside=False, slash=False, two_moneys=False, boxed=False, conditions=False, spaced_number=False,
                     event=False, no_date=False, yours=False, replaces=False, payments=False, instalments=False, recap=None, beside_sums=False, left_numbers=False,
-                    goods=None, more_below=False, buyer=None, mark=False, short_number=False)
+                    goods=None, more_below=False, buyer=None, mark=False, short_number=False, joined=False)
         for name, value in {**plain, **rare, **given}.items():
             setattr(self, name, value)
         if self.kind in ("PAYMENT_ADVICE", "STOCK_LIST") and self.items not in ("table", "pipes"):
@@ -303,6 +305,10 @@ class Form:
             self.texts = "plain" if self.goods == "code" else self.texts
         if self.buyer:
             self.address = False
+        if self.joined:  # "No. Description" is one text above two columns
+            self.goods = None
+            self.beside = self.boxed = self.reorder = self.both = self.slash = self.headless = False
+            self.joined = self.items == "table" and self.kind != "STOCK_LIST"
         if self.number == "mark" and (self.title == "none" or self.date == "place"):  # it stands below the title
             self.title, self.date = "plain" if self.title == "none" else self.title, "label" if self.date == "place" else self.date
         if self.two_moneys:  # prices in one currency, totals in another: nobody can know which one counts
@@ -832,8 +838,12 @@ class Form:
     def table_head(self):
         if self.headless:
             return
-        for name, x0, x1 in self.columns:
+        for n, (name, x0, x1) in enumerate(self.columns):
             label = self.heading(name)
+            if self.joined and self.columns[0][0] == "item_no" and n < 2:
+                if n == 1:
+                    continue
+                label, x1 = {"en": "No. ", "fr": "N° "}[self.lang] + self.heading(self.columns[1][0]), self.columns[1][2]
             if self.boxed and " " in label:  # as many lines as the box needs
                 label = label.replace(" ", "|", 1)
             lines = label.split("|")
