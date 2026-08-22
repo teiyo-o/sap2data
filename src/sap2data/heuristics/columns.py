@@ -170,6 +170,24 @@ def withUnit(columns, rows, values):
             return [*columns[:n], Column("unit", column.x0, cut, column.heading), Column("unit_price", cut, column.x1, column.heading), *columns[n + 1:]]
     return columns
 
+def withLineNumber(columns, rows):
+    """"No. Description" can be one text above two columns: the numbers of the lines, 1, 2, 3, and what stands beside them."""
+    for n, column in enumerate(columns):
+        if column.name not in ("item_no", "material", "description", "reference") or not (heading := re.match(r"\W*(?:n[or°º]|pos|item|line|ligne|#)\b[.°º]*\s+(\S.*)|\W*[#n][°º]?\s+(\S.*)", column.heading, re.I)):
+            continue
+        end = columns[n + 1].x0 if n + 1 < len(columns) else float("inf")
+        below = [[c for c in row.cells if c.x0 < min(column.x1, end) and column.x0 < c.x1] for row in rows]
+        below = [cells for cells in below if len(cells) > 1 and re.fullmatch(r"\d{1,4}", cells[0].text)]
+        if not below or any(c.name == "item_no" for c in columns if c is not column) or not isCount([int(cells[0].text) for cells in below]):
+            continue
+        right, left = max(cells[0].x1 for cells in below), min(cells[1].x0 for cells in below)
+        if right >= left:
+            continue
+        rest = heading[1] or heading[2]
+        name = parts[0][0] if len(parts := splitHeading(rest)[0]) == 1 and parts[0][0] != "item_no" else None  # "No. Item"
+        return [*columns[:n], Column("item_no", min(column.x0, *(cells[0].x0 for cells in below)), right, "No."), Column(name, left, max(column.x1, left + 1), rest), *columns[n + 1:]]
+    return columns
+
 def fit(row, columns, values):
     """Give every word of a row to a column, from left to right, and return the text of each column and its place.
 

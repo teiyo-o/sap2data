@@ -96,6 +96,7 @@ class Values:
         french = len(re.findall(r"\b(?:facture|commande|montant|quantite|qte|prix|fournisseur|livraison|numero|taxes|paiement|unitaire|du|des|le|la|les|sur|et)\b", plain))
         english = len(re.findall(r"\b(?:invoice|order|amount|quantity|qty|price|supplier|vendor|delivery|number|tax|payment|unit|of|the|on|and|for)\b", plain))
         # Whether 05/06 is in May or June: from another date in the document, or from the country. Otherwise nobody can know
+        self.pounds = "£" in joined
         self.month_first = second and not first or not first and self.dollar == "USD" and french <= english
         self.sure_order = first != second or not first and bool(europe or self.dollar == "USD" or french > 2 * english)
         self.long_years = {int(y) for y in re.findall(r"(?<!\d)(20\d\d)(?!\d)", joined)}

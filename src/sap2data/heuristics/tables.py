@@ -2,7 +2,7 @@ import re
 from itertools import permutations
 from ..labels import fold
 from ..schemas import TOLERANCE, LineItem
-from .columns import Column, Line, byWords, findHead, fit, isCount, isNote, settle, splitHeading, splitQuantity, withUnit
+from .columns import Column, Line, byWords, findHead, fit, isCount, isNote, settle, splitHeading, splitQuantity, withLineNumber, withUnit
 from .constants import CARRY, NUMERIC
 from .fields import isTotal, meaning, segments
 from .roles import discountInPercent, findRoles, fixQuantity, mathRows, rowFits, unknownColumns
@@ -48,7 +48,7 @@ class Table:
                     index += size + 1
                     continue
                 self._attach(waiting, None, last, row)
-                self.columns, self.upper, self.open, waiting, last = withUnit(columns, rows[index + size:index + size + 4], self.values), None, True, [], None
+                self.columns, self.upper, self.open, waiting, last = withLineNumber(withUnit(columns, rows[index + size:index + size + 4], self.values), rows[index + size:index + size + 6]), None, True, [], None
                 index += size
                 continue
             index += 1
@@ -176,6 +176,8 @@ class Table:
         spaces = [(b.top + b.bottom) / 2 - (a.top + a.bottom) / 2 for a, b in zip(chain, chain[1:])]
         if last and following:
             cut = max(range(len(spaces)), key=lambda n: (round(spaces[n] / max(spaces), 1), n))
+            if self.lines and not self.upper and min(spaces) > 0.8 * max(spaces) and all(any(t and c < min(len(self.lines[-1].texts), len(following[1].texts)) and self.lines[-1].texts[c] and following[1].texts[c] for c, t in enumerate(texts)) for _, texts in waiting):
+                cut = len(waiting)  # as far from both of them, and both have a name already: the rest of the item above
         elif last:
             cut = next((n for n, s in enumerate(spaces) if s > 1.7 * waiting[0][0].height), len(waiting)) or self._furtherDown(waiting, spaces, last, end)
         else:  # the top of a page: text that starts closer than a line above the amounts belongs to them
@@ -257,6 +259,8 @@ class Table:
                     item["discount_percent" if percent or "%" in text else "discount"] = None if number is None else abs(number)
                 elif name in NUMERIC:
                     item[name] = self.values.number(text)
+                elif name == "unit" and (self.values.currency(text) or text == "f" and self.values.pounds):  # a sign, which OCR takes for an "f"
+                    continue
                 elif name == "unit":
                     item[name] = splitQuantity(text, self.values)[1] or text  # "7 PC": the number belongs to the column before it
                 else:
