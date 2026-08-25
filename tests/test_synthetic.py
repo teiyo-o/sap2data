@@ -547,3 +547,19 @@ def test_an_item_without_a_name_is_not_certain():
                    (130, [(40, "1"), (250, "2"), (350, "10.00"), (450, "20.00")]), (200, [(350, "Total:"), (450, "20.00")]))
     document = heuristics.parse([page], "a.pdf")
     assert document.metadata.audit_status == "INCOMPLETE" and any("no name was found" in n for n in document.metadata.confidence_notes)
+
+
+@pytest.mark.parametrize("heading, numbers, names", [("NO. INVOICE NUMBER", ("1", "2"), ["item_no", "reference", "line_total"]), ("N° Désignation", ("10", "20"), ["item_no", "description", "line_total"]), ("NO. ITEM", ("1", "2"), ["item_no", None, "line_total"]),
+                                                    ("NO. INVOICE NUMBER", ("7", "3"), ["reference", "line_total"]), ("INVOICE NUMBER", ("1", "2"), ["reference", "line_total"])])
+def test_one_heading_above_the_line_number_and_its_neighbour(heading, numbers, names):
+    columns = [heuristics.Column(names[-2] or "item_no", 40, 150, heading), heuristics.Column("line_total", 300, 350, "Amount")]
+    rows = rows_of(*([(40, n), (110, "11223344"), (310, "30.00")] for n in numbers))
+    assert [c.name for c in heuristics.withLineNumber(columns, rows)] == names
+
+
+def test_a_pound_sign_is_no_unit():
+    """OCR takes a pound sign that stands alone in its column for an f."""
+    page = OnePage((0, [(40, "Invoice #36258")]), (30, [(40, "Date: 2026-03-14")]), (110, [(40, "Description"), (200, "Quantity"), (280, "Price"), (350, "Total"), (450, "Unit")]),
+                   (130, [(40, "Oak chair"), (200, "2"), (280, "10.00"), (350, "20.00"), (450, "f")]), (200, [(280, "Total amount"), (350, "20.00 £")]))
+    item, = heuristics.parse([page], "a.pdf").items
+    assert (item.description, item.unit) == ("Oak chair", None)
