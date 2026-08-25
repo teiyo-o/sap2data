@@ -170,15 +170,19 @@ def withUnit(columns, rows, values):
             return [*columns[:n], Column("unit", column.x0, cut, column.heading), Column("unit_price", cut, column.x1, column.heading), *columns[n + 1:]]
     return columns
 
-def withLineNumber(columns, rows):
-    """"No. Description" can be one text above two columns: the numbers of the lines, 1, 2, 3, and what stands beside them."""
+def withLineNumber(columns, rows, before=()):
+    """"No. Description" can be one text above two columns: the numbers of the lines, 1, 2, 3, and what stands beside them. before: the columns on the last page."""
+    goes_on = any(c.name == "item_no" and c.heading == "No." for c in before or ())  # there the numbers do not start with 1
     for n, column in enumerate(columns):
         if column.name not in ("item_no", "material", "description", "reference") or not (heading := re.match(r"\W*(?:n[or°º]|pos|item|line|ligne|#)\b[.°º]*\s+(\S.*)|\W*[#n][°º]?\s+(\S.*)", column.heading, re.I)):
             continue
         end = columns[n + 1].x0 if n + 1 < len(columns) else float("inf")
         below = [[c for c in row.cells if column.x0 < c.x1 and (c.x0 < min(column.x1, end) or c.x1 <= end)] for row in rows]
         below = [cells for cells in below if len(cells) > 1 and re.fullmatch(r"\d{1,4}", cells[0].text)]
-        if not below or any(c.name == "item_no" for c in columns if c is not column) or not isCount([int(cells[0].text) for cells in below]):
+        if not below or any(c.name == "item_no" for c in columns if c is not column):
+            continue
+        numbers = [int(cells[0].text) for cells in below]
+        if not isCount(numbers) and not (goes_on and all(a < b for a, b in zip(numbers, numbers[1:]))):
             continue
         right, left = max(cells[0].x1 for cells in below), min(cells[1].x0 for cells in below)
         if right >= left:

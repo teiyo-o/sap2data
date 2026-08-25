@@ -48,7 +48,7 @@ class Table:
                     index += size + 1
                     continue
                 self._attach(waiting, None, last, row)
-                self.columns, self.upper, self.open, waiting, last = withLineNumber(withUnit(columns, rows[index + size:index + size + 4], self.values), rows[index + size:index + size + 6]), None, True, [], None
+                self.columns, self.upper, self.open, waiting, last = withLineNumber(withUnit(columns, rows[index + size:index + size + 4], self.values), rows[index + size:index + size + 6], self.columns), None, True, [], None
                 index += size
                 continue
             index += 1
@@ -205,7 +205,7 @@ class Table:
     def _furtherDown(self, waiting, spaces, last, end):
         """How many lines belong to the last item, when they stand further below it than usual: as far as below the items before it."""
         row = waiting[0][0]
-        if len(row.cells) != 1 or spaces[0] > 2.6 * row.height or re.search(r"[.!:]$", row.text) or TO_READER.search(fold(row.text)) or not any(abs(c.x0 - row.cells[0].x0) < 0.3 * row.height and len(c.text) > 3 and not re.search(r"[.,]\d\d\D*$", c.text) for c in last.cells):
+        if len(row.cells) != 1 or spaces[0] > 2.6 * row.height or re.search(r"[.!:]$", row.text) or TO_READER.search(fold(row.text)) or not any(abs(c.x0 - row.cells[0].x0) < 0.3 * row.height and len(c.text) > 3 and not (self.values.number(c.text) is not None and re.search(r"[.,]\d", c.text)) for c in last.cells):
             return 0
         if self.steps:
             return next((n for n, s in enumerate(spaces) if s > max(self.steps) + 0.2 * row.height), len(waiting))
