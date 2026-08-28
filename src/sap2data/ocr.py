@@ -1,6 +1,7 @@
 import gc
 import re
 import warnings
+from pathlib import Path
 from .layout import Cell, Row, SIGNS, WIDE, Word, compare, findGaps, groupRows, placeWords, wordsFromOcr
 
 DPI = 250
@@ -10,6 +11,8 @@ MAX_PIXELS = 2950  # the long side of an A4 page at 250 DPI. Larger pages get a 
 FIND_PIXELS = 1280  # the long side of the copy on which lines of text are looked for
 
 LOW_CONFIDENCE, MIN_CONFIDENCE = 0.8, 0.5
+
+READER = Path(__file__).resolve().parent / "ocr_model"  # reads French accents. The one in the OCR package does not
 
 _engine = None
 
@@ -198,5 +201,6 @@ def _ocrEngine():
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             from rapidocr_onnxruntime import RapidOCR
-            _engine = RapidOCR(intra_op_num_threads=4, inter_op_num_threads=1, rec_batch_num=1)
+            _engine = RapidOCR(intra_op_num_threads=4, inter_op_num_threads=1, rec_batch_num=1,
+                               rec_model_path=str(READER / "PP-OCRv6_small_rec.onnx"), rec_keys_path=str(READER / "letters.txt"))
     return _engine
