@@ -17,7 +17,7 @@ class Found:
 
 _TITLE_NUMBER = re.compile(r"(?=\S*\d)[A-Za-z0-9][\w/.\-]*$")
 
-_MARKED_NUMBER = re.compile(r"(?:#|n[o°º]?\.?|nr\.?)\s*((?=\S*\d)[A-Za-z0-9][\w/.\-]*)", re.I)
+_MARKED_NUMBER = re.compile(r"(?:#|n[°º]\.?|n[or](?=[.\s])\.?)\s*((?=\S*\d)[A-Za-z0-9][\w/.\-]*)", re.I)
 
 def isNumber(token, values):
     """Is this word an amount, and not a part of a label, such as "21)" or a rate?"""
@@ -258,6 +258,9 @@ def numberBelow(rows, index, title):
             break
         for at, cell in enumerate(row.cells):
             if (cell.x0 < title.x1 and title.x0 < cell.x1) and (match := _MARKED_NUMBER.fullmatch(cell.text)) and not hasOwnLabel(row, at):
+                over = [c.text for c in rows[n - 1].cells if c.x0 < cell.x1 and cell.x0 < c.x1] if n - 1 > index else []
+                if any(re.search(r"[^\W\d]{2}", t) and not re.search(r"\d", t) and labels.titleLabel(t) is None for t in over):
+                    continue  # "Customer" stands above it
                 found.add(match[1])
     return found.pop() if len(found) == 1 else None
 

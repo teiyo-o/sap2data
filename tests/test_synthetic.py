@@ -563,3 +563,10 @@ def test_a_pound_sign_is_no_unit():
                    (130, [(40, "Oak chair"), (200, "2"), (280, "10.00"), (350, "20.00"), (450, "f")]), (200, [(280, "Total amount"), (350, "20.00 £")]))
     item, = heuristics.parse([page], "a.pdf").items
     assert (item.description, item.unit) == ("Oak chair", None)
+
+
+@pytest.mark.parametrize("above, text, number", [("Customer", "# 36258", None), ("Contract Number", "NFS-223456", None), (None, "NFS-223456", "NFS-223456"), (None, "NR4711", "NR4711"), (None, "No 36258", "36258"), (None, "Nr. 36258", "36258")])
+def test_a_code_below_the_title_keeps_its_first_letters(above, text, number):
+    """"NFS-223456" begins with an N, which is no mark. And "Customer" above a number says what it is."""
+    lines = [(24, [(400, text)])] if not above else [(12, [(400, above)]), (24, [(400, text)])]
+    assert shop_bill(*lines).document_number == number
