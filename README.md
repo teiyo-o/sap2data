@@ -86,7 +86,8 @@ If no gross total is printed, as on many purchase orders, the items are compared
 These things are never guessed. The field stays `null`, or a note says "Not certain", and the document is not `VALID`:
 
 - **A date such as 05/06/2026**, if neither another date nor the country tells which part is the month.
-- **An amount with only "$"**, if no tax (TPS, TVQ, HST, QST) and no address in Canada or the USA tells which dollar it is.
+- **An amount with only "$"**, if no tax (TPS, TVQ, HST, QST) and no address in Canada or the USA tells which dollar it is. A delivery to Canada proves nothing, because foreign shops deliver there too.
+- **An item without a name**, or a text that could belong to two items.
 - **A printed label** of the vendor number or the net total without a value that belongs to it.
 - **A column with an unknown heading** that could be the unit, the quantity or another field, and two quantities that both fit the price.
 - **A text on a scan** that OCR read in two different ways.
@@ -130,6 +131,7 @@ docker run --rm --memory 2g -v "$PWD/models:/app/models:ro" -v "$PWD/tests/pdfs:
 
 The first time that new made-up PDFs were read (rules only): of 3,840 digital ones with 2 to 5 tricks each, 3,825 were exactly right, 12 were not `VALID`, 2 were `VALID` with
 a wrong text, and 1 had a mistake in its own answers. Of 120 scans with 2 tricks each, 95 were right, 21 were not `VALID`, and 4 were `VALID` with something wrong or missing.
+Of 1,920 later ones with 3 or 4 tricks each, also from small shops, 1,916 were right, 2 were not `VALID`, and 2 were `VALID` with a wrong text.
 The causes of the wrong ones are fixed, but the next new PDFs can bring others, and so can real documents.
 
 `eval_holdout` prints totals only, no names. If you fix a rule because of a file in `tests/pdfs/`, that file is no longer a blind test. This has happened to the first 62 files: they were opened to find
