@@ -12,6 +12,10 @@ FIND_PIXELS = 1280  # the long side of the copy on which lines of text are looke
 
 LOW_CONFIDENCE, MIN_CONFIDENCE = 0.8, 0.5
 
+SURE_LETTER = 0.6  # below this, a letter counts as not certain
+
+UNEVEN = 0.85  # the paper is this much darker in one place than in another
+
 READER = Path(__file__).resolve().parent / "ocr_model"  # reads French accents. The one in the OCR package does not
 
 _engine = None
@@ -75,6 +79,7 @@ def _ocrWords(image):
     import numpy as np
 
     engine = _ocrEngine()
+    image = _evenLight(image)
     for _ in range(2):
         boxes = _findLines(engine, image)
         if not len(boxes):
@@ -95,30 +100,52 @@ def _ocrWords(image):
     if len(lone := _findLone(image, boxes)):
         boxes = np.concatenate([boxes, lone])
         crops += engine.get_crop_img_list(image, lone)
-    texts = engine.text_rec(crops)[0]
+    texts = _read(engine, crops)
     words, doubts, lines, pieces, single = [], [], [], [], []
-    for box, crop, (text, score) in zip(boxes, crops, texts):
-        text = text.strip().replace("×", "x")  # it cannot tell them apart
+    for box, crop, (text, score, sure) in zip(boxes, crops, texts):
         if not text or score < MIN_CONFIDENCE:
             continue
         gaps = findGaps(crop) if len(text) > 2 else []
-        lines.append((box, text, float(score), gaps, len(pieces) if gaps else len(single)))
+        lines.append((box, text, score, sure, gaps, len(pieces) if gaps else len(single)))
         if not gaps:  # nothing to read word by word, so the second reading gets a slightly different picture
             single.append(cv2.copyMakeBorder(cv2.GaussianBlur(crop, (3, 3), 0), *[max(2, crop.shape[0] // 10)] * 4, cv2.BORDER_REPLICATE))
         edges = [0, *(x for gap in gaps for x in gap), 1]
         for a, b in zip(edges[::2], edges[1::2]) if gaps else ():
             pad = 0.1 * crop.shape[0]
             pieces.append(crop[:, max(0, int(a * crop.shape[1] - pad)):int(b * crop.shape[1] + pad)])
-    read = [t[0] for t in engine.text_rec(pieces)[0]] if pieces else []
-    again = [t[0] for t in engine.text_rec(single)[0]] if single else []
-    for box, text, score, gaps, first in lines:
+    read, again = _read(engine, pieces), _read(engine, single)
+    for box, text, score, sure, gaps, first in lines:
         shape = np.linalg.norm(box[3] - box[0]) / max(1.0, np.linalg.norm(box[1] - box[0]))
-        placed = placeWords(text, read[first:first + len(gaps) + 1] if gaps else [], gaps, shape)
-        doubts += compare([p[0] for p in placed], text, "".join(read[first:first + len(gaps) + 1]) if gaps else again[first])
+        parts = read[first:first + len(gaps) + 1] if gaps else [again[first]]
+        placed = placeWords(text, [p[0] for p in parts] if gaps else [], gaps, shape)
+        doubts += compare([p[0] for p in placed], sure, "".join(p[2] for p in parts))
         for part, a, b in placed:
             top, bottom = box[1] - box[0], box[2] - box[3]
             words.append(([box[0] + a * top, box[0] + b * top, box[3] + b * bottom, box[3] + a * bottom], part, score))
     return words + [(cut, "|", 1.0) for cut in cuts], doubts  # groupRows() starts a new cell at every "|"
+
+def _read(engine, crops):
+    """[(text, confidence, the same text with "?" for every letter that is not certain)] of pictures of lines."""
+    result = []
+    for text, score, *more in engine.text_rec(crops, return_word_box=True)[0] if crops else ():
+        letters = more[0][4] if more else [0.0] * len(text)
+        sure = "".join(c if p >= SURE_LETTER else "?" for c, p in zip(text, letters))
+        result.append((text.strip().replace("×", "x"), float(score), sure.strip().replace("×", "x")))  # it cannot tell them apart
+    return result
+
+def _evenLight(image):
+    """A photo can be much darker on one side. Then every spot is divided by the brightness of the paper around it."""
+    import cv2
+    import numpy as np
+
+    high, wide = image.shape[:2]
+    small = cv2.resize(image[:, :, 1], None, fx=0.125, fy=0.125, interpolation=cv2.INTER_AREA)
+    paper = cv2.GaussianBlur(cv2.dilate(small, np.ones((21, 21), np.uint8)), (0, 0), 8)
+    dark, light = np.percentile(paper, (5, 95))
+    if dark > UNEVEN * light:
+        return image
+    paper = cv2.resize(np.maximum(paper, int(0.35 * light)), (wide, high))  # a black picture stays black
+    return cv2.merge([cv2.divide(image[:, :, n], paper, scale=250) for n in range(3)])
 
 def _findLines(engine, image):
     """The corners of every line of text."""
