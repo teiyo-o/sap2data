@@ -187,3 +187,12 @@ def compare(words, *readings):
                 near = [m for m in there if m is not None]
                 found[word] = reading[min(near):max(near) + 1] if near else "nothing"
     return list(found.items())
+
+def doubted(words, first, second):
+    """The words that the two readings of a line do not confirm: [(word, the other reading of it)].
+
+    first, second: (text, the same text with "?" for uncertain letters). A letter is confirmed if one of the readings is certain of it.
+    """
+    found = dict(compare(words, first[0], second[0]))
+    weak = dict(compare(words, second[1]))
+    return list((dict(w for w in compare(words, first[1]) if w[0] in weak) | found).items())

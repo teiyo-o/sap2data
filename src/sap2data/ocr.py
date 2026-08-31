@@ -2,7 +2,7 @@ import gc
 import re
 import warnings
 from pathlib import Path
-from .layout import Cell, Row, SIGNS, WIDE, Word, compare, findGaps, groupRows, placeWords, wordsFromOcr
+from .layout import Cell, Row, SIGNS, WIDE, Word, compare, doubted, findGaps, groupRows, placeWords, wordsFromOcr
 
 DPI = 250
 
@@ -118,7 +118,7 @@ def _ocrWords(image):
         shape = np.linalg.norm(box[3] - box[0]) / max(1.0, np.linalg.norm(box[1] - box[0]))
         parts = read[first:first + len(gaps) + 1] if gaps else [again[first]]
         placed = placeWords(text, [p[0] for p in parts] if gaps else [], gaps, shape)
-        doubts += compare([p[0] for p in placed], sure, "".join(p[2] for p in parts))
+        doubts += doubted([p[0] for p in placed], (text, sure), ("".join(p[0] for p in parts), "".join(p[2] for p in parts)))
         for part, a, b in placed:
             top, bottom = box[1] - box[0], box[2] - box[3]
             words.append(([box[0] + a * top, box[0] + b * top, box[3] + b * bottom, box[3] + a * bottom], part, score))
