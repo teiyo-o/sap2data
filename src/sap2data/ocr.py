@@ -98,8 +98,9 @@ def _ocrWords(image):
     if cuts:
         crops = engine.get_crop_img_list(image, boxes)
     if len(lone := _findLone(image, boxes)):
-        boxes = np.concatenate([boxes, lone])
-        crops += engine.get_crop_img_list(image, lone)
+        keep = [n for n, box in enumerate(boxes) if not any(_inside(box, other) for other in lone)]  # it was found, but only a part of it
+        boxes = np.concatenate([boxes[keep], lone])
+        crops = [crops[n] for n in keep] + list(engine.get_crop_img_list(image, lone))
     texts = _read(engine, crops)
     words, doubts, lines, pieces, single = [], [], [], [], []
     for box, crop, (text, score, sure) in zip(boxes, crops, texts):
@@ -124,12 +125,20 @@ def _ocrWords(image):
             words.append(([box[0] + a * top, box[0] + b * top, box[3] + b * bottom, box[3] + a * bottom], part, score))
     return words + [(cut, "|", 1.0) for cut in cuts], doubts  # groupRows() starts a new cell at every "|"
 
+def _inside(box, other):
+    """Does the first box lie in the other one, for the most part?"""
+    (a, b), (c, d) = box.min(axis=0), box.max(axis=0)
+    (e, f), (g, h) = other.min(axis=0), other.max(axis=0)
+    return max(0, min(c, g) - max(a, e)) * max(0, min(d, h) - max(b, f)) > 0.6 * (c - a) * (d - b)
+
 def _read(engine, crops):
     """[(text, confidence, the same text with "?" for every letter that is not certain)] of pictures of lines."""
     result = []
     for text, score, *more in engine.text_rec(crops, return_word_box=True)[0] if crops else ():
         letters = more[0][4] if more else [0.0] * len(text)
         sure = "".join(c if p >= SURE_LETTER else "?" for c, p in zip(text, letters))
+        for at in reversed([m.start() for m in re.finditer("œe", text)]):  # it reads "œ" as "œe", which is in no word
+            text, sure = text[:at + 1] + text[at + 2:], sure[:at] + ("?" if "?" in sure[at:at + 2] else "œ") + sure[at + 2:]
         result.append((text.strip().replace("×", "x"), float(score), sure.strip().replace("×", "x")))  # it cannot tell them apart
     return result
 
@@ -197,7 +206,7 @@ def _cutAtLines(image, boxes):
     return np.array(result, np.float32), cuts
 
 def _findLone(image, boxes):
-    """The corners of short texts that _findLines overlooked, such as a lone digit: ink of the size of letters outside all lines."""
+    """The corners of texts that _findLines overlooked, such as a lone digit: ink of the size of letters outside all lines."""
     import cv2
     import numpy as np
 
@@ -215,7 +224,7 @@ def _findLone(image, boxes):
     count, _, stats, _ = cv2.connectedComponentsWithStats(joined, connectivity=8)
     found = []
     for x, y, w, h, _ in stats[1:]:
-        if 0.35 * high < h < 1.3 * high and w < 5 * high and ink[y:y + h, x:x + w].mean() > 0.12 * 255:
+        if 0.35 * high < h < 1.3 * high and w < 30 * high and ink[y:y + h, x:x + w].mean() > 0.12 * 255:
             if x > 2 and y > 2 and x + w < ink.shape[1] - 2 and y + h < ink.shape[0] - 2:
                 up, side = max(0.0, (high - h) / 2), 0.15 * high
                 found.append([(x - side, y - up), (x + w + side, y - up), (x + w + side, y + h + up), (x - side, y + h + up)])
