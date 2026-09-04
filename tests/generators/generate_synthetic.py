@@ -322,14 +322,17 @@ class Layout:
         return answers
 
 
-def scan(pdf, target, angle=1.2, noise=14, seed=3, dpi=200):
-    """Turn a digital PDF (bytes) into pictures of its pages: tilted, a little blurred and with noise."""
+def scan(pdf, target, angle=1.2, noise=14, seed=3, dpi=200, shadow=0):
+    """Turn a digital PDF (bytes) into pictures of its pages: tilted, a little blurred and with noise. shadow: how much darker the left side is, 0 to 1."""
     import pypdfium2
     c = canvas.Canvas(target, pagesize=A4, invariant=1)
     document = pypdfium2.PdfDocument(pdf)
     for page in document:
         image = page.render(scale=dpi / 72, grayscale=True).to_pil().convert("L")
         image = image.rotate(angle, resample=Image.BICUBIC, fillcolor=255).filter(ImageFilter.GaussianBlur(0.6))
+        if shadow:
+            side = Image.linear_gradient("L").rotate(90).resize(image.size)
+            image = ImageChops.multiply(image, side.point([round(255 - shadow * (255 - v)) for v in range(256)]))
         grain = Image.frombytes("L", image.size, random.Random(seed).randbytes(image.width * image.height))
         image = ImageChops.subtract(image, grain.point([v * noise // 255 for v in range(256)]))
         packed = io.BytesIO()
