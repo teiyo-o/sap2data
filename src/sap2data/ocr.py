@@ -12,7 +12,7 @@ FIND_PIXELS = 1280  # the long side of the copy on which lines of text are looke
 
 LOW_CONFIDENCE, MIN_CONFIDENCE = 0.8, 0.5
 
-SURE_LETTER = 0.6  # below this, a letter counts as not certain
+SURE_LETTER = 0.8  # below this, a letter counts as not certain
 
 UNEVEN = 0.85  # the paper is this much darker in one place than in another
 

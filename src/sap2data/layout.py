@@ -1,5 +1,4 @@
 import re
-import unicodedata
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from math import atan2, cos, hypot, sin
@@ -164,9 +163,8 @@ def wordsFromOcr(found, scale=1.0):
     return words
 
 def _plain(text):
-    """Without spaces and accents, one character for each."""
-    text = text.replace("×", "x")
-    return "".join((unicodedata.normalize("NFKD", c)[:1] or c) for c in text if not c.isspace())
+    """Without spaces."""
+    return "".join(text.replace("×", "x").split())
 
 def compare(words, *readings):
     """The words in which one of the two readings of a line has other letters or digits: [(word, that reading of it)]."""

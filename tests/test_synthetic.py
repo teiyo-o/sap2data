@@ -570,3 +570,30 @@ def test_a_code_below_the_title_keeps_its_first_letters(above, text, number):
     """"NFS-223456" begins with an N, which is no mark. And "Customer" above a number says what it is."""
     lines = [(24, [(400, text)])] if not above else [(12, [(400, above)]), (24, [(400, text)])]
     assert shop_bill(*lines).document_number == number
+
+
+def test_a_letter_needs_one_certain_reading():
+    sure, unsure = ("Main-d'œuvre", "Main-d'œuvre"), ("Main-d'œuvre", "Main-d'?uvre")
+    assert ocr.doubted(["Main-d'œuvre"], sure, unsure) == ocr.doubted(["Main-d'œuvre"], unsure, sure) == []
+    assert [word for word, _ in ocr.doubted(["Main-d'œuvre"], unsure, unsure)] == ["Main-d'œuvre"]
+    assert [word for word, _ in ocr.doubted(["Clé"], ("Clé", "Clé"), ("Cle", "Cle"))] == ["Clé"]
+
+
+@pytest.mark.parametrize("shadow", [0, 0.5])
+def test_french_accents_on_a_scan(tmp_path, shadow):
+    """Also on a photo with a shadow on one side. There, the dark side was taken for drawn lines, which cut words into pieces."""
+    answers = make(tmp_path / "scan.pdf", 30, lang="fr", kind="INVOICE", box="right", totals="all", rows=8, wrap=None, scanned={"angle": 0.7, "shadow": shadow})
+    names = [i["description"] for i in answers["items"]]
+    assert any("é" in n for n in names)
+    document = parse_pdf(tmp_path / "scan.pdf", use_llm=False)
+    assert [i.description for i in document.items] == names and document.metadata.audit_status == "VALID"
+
+
+def test_even_light_leaves_a_normal_scan_alone():
+    import numpy as np
+    page = np.full((800, 600, 3), 240, np.uint8)
+    page[300:310, 100:400] = 20
+    assert ocr._evenLight(page) is page
+    dark = (page * np.linspace(0.5, 1, 600)[None, :, None]).astype(np.uint8)
+    light = ocr._evenLight(dark)
+    assert light[100:200].min() > 200 and light[302:308, 110:390].max() < 90
