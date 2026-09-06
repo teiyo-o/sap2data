@@ -216,7 +216,8 @@ def _findLone(image, boxes):
         cv2.fillPoly(ink, [box.astype(np.int32)], 0)
     # Drawn lines go first. Then the letters of one word grow together
     _, marks, stats, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
-    drawn = (stats[:, 3] > 1.3 * high) | (stats[:, 2] > 3 * high)
+    wide, tall, area = stats[:, 2], stats[:, 3], stats[:, 4]
+    drawn = (tall > 1.3 * high) | (wide > 3 * high) & ((tall < 0.35 * high) | (area < 0.2 * wide * tall) | (wide > 30 * high))  # the letters of a blurred word touch, but it is no thin line
     drawn[0] = False
     ink[drawn[marks]] = 0
     del marks

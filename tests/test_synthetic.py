@@ -597,3 +597,30 @@ def test_even_light_leaves_a_normal_scan_alone():
     dark = (page * np.linspace(0.5, 1, 600)[None, :, None]).astype(np.uint8)
     light = ocr._evenLight(dark)
     assert light[100:200].min() > 200 and light[302:308, 110:390].max() < 90
+
+
+def test_overlooked_text_is_found_and_a_line_is_not():
+    import numpy as np
+    page = np.full((400, 1200, 3), 255, np.uint8)
+    page[100:104, 50:1100] = 0  # a drawn line
+    page[200:224, 60:320, :] = 0  # a word whose letters touch
+    page[200:224, 60:320:3, :] = 255
+    page[208:212, 60:320, :] = 0
+    seen = np.array([[[600, 200], [800, 200], [800, 230], [600, 230]]], np.float32)
+    found = ocr._findLone(page, seen)
+    assert len(found) == 1 and found[0][:, 0].min() < 70 and found[0][:, 0].max() > 310
+    assert ocr._inside(np.array([[62, 205], [90, 205], [90, 220], [62, 220]]), found[0]) and not ocr._inside(seen[0], found[0])
+
+
+def test_oe_is_read_as_one_letter():
+    class Engine:
+        def text_rec(self, crops, return_word_box):
+            return [("Main-d'œeuvre", 0.9, [0, 0, 0, 0, [0.99] * 13]), ("d'œeuvre", 0.9, [0, 0, 0, 0, [0.99, 0.99, 0.99, 0.5, 0.99, 0.99, 0.99, 0.99]])], 0
+    assert ocr._read(Engine(), [1, 2]) == [("Main-d'œuvre", 0.9, "Main-d'œuvre"), ("d'œuvre", 0.9, "d'?uvre")]
+
+
+def test_text_beside_an_item_that_is_in_no_field():
+    page = OnePage((0, [(40, "10 MX12823"), (150, "Copper wire"), (300, "5"), (340, "KG"), (400, "2.00"), (460, "10.00")]))
+    item = LineItem(description="Copper wire", quantity=5, unit="KG", unit_price=2, line_total=10)
+    assert heuristics.leftOut([item], [page], [], heuristics.Values([])) == ["the text MX12823 beside item 1"]
+    assert heuristics.leftOut([item.model_copy(update={"material": "MX12823"})], [page], [], heuristics.Values([])) == []
