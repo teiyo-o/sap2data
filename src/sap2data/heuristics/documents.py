@@ -61,8 +61,10 @@ def readTwice(header, items, doubts, values):
         if any((d := values.date(w)) and d[0] == day for w in seen) or any(day[:4] in w or w.isalpha() and MONTHS.get(w[:4]) == int(day[5:7]) for w in seen):
             found.append("document_date")
     priced = [i.addsUp() for i in items]
+    lines = [int(i.item_no) if re.fullmatch(r"\d{1,5}", i.item_no or "") else None for i in items]
+    counted = len(lines) > 1 and lines[0] in (1, 10, 100) and lines == [lines[0] * n for n in range(1, len(lines) + 1)]  # 1, 2, 3 confirm each other
     for n, item in enumerate(items, 1):
-        for name in ("item_no", "material", "description", "unit", "reference", *(("quantity",) if not priced[n - 1] else ())):
+        for name in (*(() if counted else ("item_no",)), "material", "description", "unit", "reference", *(("quantity",) if not priced[n - 1] else ())):
             text = getattr(item, name)
             if text is not None and (doubt(text) if name != "quantity" else any(values.number(w) == text for w in seen)):
                 found.append(f"{name} of item {n}")
@@ -84,7 +86,7 @@ def leftOut(items, pages, columns, values):
             if any(c.x0 < cell.x1 and cell.x0 < c.x1 for c in others) or values.date(cell.text) or values.number(cell.text) is not None:
                 continue
             for word in cell.text.split():
-                if re.search(r"[^\W\d]", word) and len(word) < 20 and "%" not in word and not values.currency(word) and values.number(word) is None and not any(squash(word) in v for v in own):
+                if re.search(r"[^\W\d]", word) and len(word) < 20 and "%" not in word and not values.currency(word) and values.number(word) is None and not any(squash(word) in v for v in own) and not (word == "f" and values.pounds):
                     found.append(f"the text {word} beside item {n}")
     return found
 

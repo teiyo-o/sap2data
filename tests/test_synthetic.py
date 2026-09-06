@@ -624,3 +624,18 @@ def test_text_beside_an_item_that_is_in_no_field():
     item = LineItem(description="Copper wire", quantity=5, unit="KG", unit_price=2, line_total=10)
     assert heuristics.leftOut([item], [page], [], heuristics.Values([])) == ["the text MX12823 beside item 1"]
     assert heuristics.leftOut([item.model_copy(update={"material": "MX12823"})], [page], [], heuristics.Values([])) == []
+
+
+def test_an_invoice_without_a_title_can_name_an_order():
+    page = OnePage((0, [(40, "Harrow & Pike"), (350, "Invoice ID: 4711-88")]), (15, [(350, "Invoice date: 2026-03-14")]), (30, [(350, "Your PO reference: 87112233")]), (45, [(350, "Currency: USD")]),
+                   (110, [(40, "Item"), (250, "Quantity"), (350, "Unit price"), (450, "Amount")]), (130, [(40, "Oak chair"), (250, "2"), (350, "10.00"), (450, "20.00")]),
+                   (160, [(350, "Subtotal:"), (450, "20.00")]), (175, [(350, "Tax 10 %:"), (450, "2.00")]), (190, [(350, "Total:"), (450, "22.00")]))
+    document = heuristics.parse([page], "x.pdf")
+    assert (document.document_type, document.document_number, document.gross_total) == ("INVOICE", "4711-88", 22)
+
+
+def test_numbers_of_lines_that_count_up_confirm_each_other():
+    """The "3" that was read in two ways can stand anywhere on the page, such as in a logo."""
+    def doubts(*numbers):
+        return heuristics.readTwice({}, [LineItem(item_no=n, quantity=1, unit_price=2, line_total=2) for n in numbers], [("3", "nothing")], heuristics.Values([]))
+    assert doubts("1", "2", "3") == [] and doubts("1", "3") == ["item_no of item 2"] and doubts("2", "3") == ["item_no of item 2"]

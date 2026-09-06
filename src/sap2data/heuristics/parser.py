@@ -54,6 +54,8 @@ def parse(pages, source):
         plain = [(p, rows[:15]) for p, rows in blocks[:2 if len(blocks[0][1]) <= 14 else 1]]  # the first page can be a short letter
         named = [one for one, idea in (("INVOICE", "invoice"), ("PURCHASE_ORDER", "order"))
                  if any(f.way < 3 for f in findLabelled(plain, values, lambda t: labels.numberLabel(t, one) if idea in labels.ideas(t)[0] and not set(labels.ideas(t)[0]) & {"vendor", "customer"} else None, identifier(values)))]
+        if len(named) == 2:  # an invoice names the order it belongs to, but an order never has the number of an invoice
+            named = ["INVOICE"]
         if len(named) == 1 and items and ("gross_total" in (amounts := findAmounts(blocks, values)) or totalInSentence(blocks, amounts, items, values)) and (named == ["PURCHASE_ORDER"] or any("tax" in labels.ideas(t)[0] for t in texts)):
             kind = named[0]
         elif not named and items and "tax_amount" in (amounts := findAmounts(blocks, values)) and ("gross_total" in amounts or totalInSentence(blocks, amounts, items, values)) and any("due" in labels.ideas(t)[0] or re.search(r"payable", fold(t)) for _, rows in plain for r in rows for c in r.cells for t in [c.text.partition(":")[0]]):
