@@ -64,8 +64,10 @@ def discover(pages, values, known=()):
     for page in {id(p): p for p, _ in hits}.values():
         start = next(n for n, row in enumerate(page.rows) if any(row is r for _, r in hits))
         height = page.rows[start].height
-        while start and len(page.rows[start - 1].cells) == 1 and page.rows[start].top - page.rows[start - 1].top < 0.9 * height:
-            start -= 1  # the first line of a description can stand above its amounts
+        names = [c for c in table.columns if c.name == "description"] if page is not hits[0][0] else []
+        while start and len(page.rows[start - 1].cells) == 1 and (page.rows[start].top - page.rows[start - 1].top < 0.9 * height or page.rows[start].top - page.rows[start - 1].top < 2 * height
+                                                                  and any(c.x0 < page.rows[start - 1].cells[0].x1 and page.rows[start - 1].cells[0].x0 < c.x1 for c in names)):
+            start -= 1  # the first line of a description can stand above its amounts. On a later page, the text of the last item can go on
         full.open = True
         full.read(replace(page, rows=page.rows[start:]))
     return full if len(full.lines) >= len(hits) else table

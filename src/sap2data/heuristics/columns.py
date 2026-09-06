@@ -106,7 +106,7 @@ def findHead(rows, index, values):
             break
         if any(values.number(c.text) is not None or re.search(r"\d\d", c.text) for c in band[-1].cells):
             break
-        if size > 1 and any(len(row.cells) == 1 and len(row.text.split()) > 5 for row in band):
+        if size > 1 and any(len(row.cells) == 1 and len(row.text.split()) > (3 if row.text.rstrip().endswith(":") else 5) for row in band):
             break  # a sentence above the table
         if size > 1:
             step, usual = band[-1].top - band[-2].top, 1.4 * (band[-2].top - band[-3].top) if size > 2 else 1.6 * band[-1].height

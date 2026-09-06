@@ -7,7 +7,7 @@ from .columns import Column, Line, fit
 from .constants import CARRY, FOREIGN, OTHER_KIND
 from .currency import SIGN_ONLY, findCurrency
 from .discovery import discover, itemsFromGrid
-from .documents import above, foreign, readTwice
+from .documents import above, foreign, leftOut, readTwice
 from .fields import findAmounts, findBoth, findInSentences, findLabelled, findNumber, findPlaceAndDate, findType, identifier, isTotal, segments
 from .roles import rowFits
 from .tables import Table
@@ -105,6 +105,8 @@ def parse(pages, source):
         if spoken := totalInSentence(blocks, found, items, values):
             found["gross_total"] = sorted(found.get("gross_total", []) + spoken, key=lambda f: f.rank)
         header |= pickTotals(found, items, kind)
+        if any(p.scanned for p in pages) and header.get("tax_amount") is None and any(f.value for f in found.get("tax_amount", [])):
+            notes.append(f"{UNSURE}: a tax is printed, but it does not fit the total")
         if kind != "PAYMENT_ADVICE" and (better := totalsByMath(blocks, items, values, header)):
             header |= better
             notes.append("Totals with unknown labels were found by sum of items + tax = total")
@@ -139,6 +141,7 @@ def parse(pages, source):
             gaps.append("net_total")  # the sum of the items is printed, but its label is not readable
         gaps += [name for name in ("document_number", "vendor_id") if re.search(r"(\w)\1{5}", header[name] or "")]
         gaps += readTwice(header, items, [d for p in pages for d in p.doubts], values)
+        gaps += leftOut(items, pages, table.columns, values)
         if gaps:
             notes.append(f"{UNREADABLE}: {', '.join(gaps[:10])}{' and more' if len(gaps) > 10 else ''}")
     return SapDocument(**header, items=items, metadata=Metadata(source_file=source, pages=len(pages), first_page=pages[0].number, extraction_tier=tier, confidence_notes=notes))

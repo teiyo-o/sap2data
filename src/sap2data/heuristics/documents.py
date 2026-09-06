@@ -68,6 +68,26 @@ def readTwice(header, items, doubts, values):
                 found.append(f"{name} of item {n}")
     return found
 
+def leftOut(items, pages, columns, values):
+    """Words and codes in the row of an item that are in none of its fields: ["material" or "unit" of the wrong column, ...]."""
+    squash = lambda text: re.sub(r"[^\w]", "", fold(str(text)))
+    rows, found = [row for p in pages for row in p.rows], []
+    others = [c for c in columns or [] if c.name in ("other", "date", "reference")]
+    for n, item in enumerate(items, 1):
+        row = next((r for r in rows if item.line_total is not None and any(values.number(t) == item.line_total for c in r.cells for t in (c.text, *(w.text for w in c.words)))
+                    and (not item.description or squash(item.description)[:4] in squash(r.text))), None)
+        if row is None:
+            continue
+        rows.remove(row)
+        own = [squash(v) for v in (item.item_no, item.material, item.description, item.unit, item.reference) if v]
+        for cell in row.cells:
+            if any(c.x0 < cell.x1 and cell.x0 < c.x1 for c in others) or values.date(cell.text) or values.number(cell.text) is not None:
+                continue
+            for word in cell.text.split():
+                if re.search(r"[^\W\d]", word) and len(word) < 20 and "%" not in word and not values.currency(word) and values.number(word) is None and not any(squash(word) in v for v in own):
+                    found.append(f"the text {word} beside item {n}")
+    return found
+
 def above(blocks, table):
     """The rows before the first item. Below the items, a "Date" can belong to a payment."""
     first = next((line.row for line in table.lines if line.row), None)

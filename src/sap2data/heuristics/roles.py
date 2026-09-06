@@ -64,7 +64,7 @@ def findRoles(columns, lines, values):
     for index, column in enumerate(columns):
         if column.name and column.name != "other":
             roles.setdefault(column.name, []).append(index)
-    first = {name: (found[-1] if name == "line_total" else found[0]) for name, found in roles.items()}
+    first = {name: found[-1] if name == "line_total" else next((c for c in found if any(line.texts[c] for line in lines)), found[0]) for name, found in roles.items()}
     if "unit_price" not in first and "price_per" in first:
         first["unit_price"] = first.pop("price_per")
     trio = tuple(first.get(name) for name in NUMERIC)

@@ -6,7 +6,7 @@ from .columns import Column, Line, byWords, findHead, fit, isCount, isNote, plai
 from .constants import AMOUNTS, CARRY, CURRENCIES, EXTRA, FOREIGN, HEADING, HEADINGS, MONEY_NAMES, MONTHS, NOTES, NUMERIC, OTHER_KIND, OTHER_WORDS, OUR_WORDS, SYMBOLS
 from .currency import DOLLARS, SIGN_ONLY, findCurrency, otherMoney
 from .discovery import discover, itemsFromGrid, nameByContent, withoutColumns
-from .documents import above, foreign, readTwice, splitDocuments, withoutCopies
+from .documents import above, foreign, leftOut, readTwice, splitDocuments, withoutCopies
 from .fields import Found, findAmounts, findBoth, findInSentences, findLabelled, findNumber, findPlaceAndDate, findType, hasOwnLabel, identifier, isColumn, isNumber, isTotal, labelPairs, meaning, numberBelow, segments, spread
 from .parser import couldBeProven, guessTable, parse
 from .roles import WHICH, discountInPercent, factor, findRoles, fixQuantity, mathRows, rowFits, unknownColumns, wholeAndBroken
