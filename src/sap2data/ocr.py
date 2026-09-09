@@ -1,6 +1,7 @@
 import gc
 import re
 import warnings
+from math import hypot
 from pathlib import Path
 from .layout import Cell, Row, SIGNS, WIDE, Word, compare, doubted, findGaps, groupRows, placeWords, wordsFromOcr
 
@@ -9,6 +10,8 @@ DPI = 250
 MAX_PIXELS = 2950  # the long side of an A4 page at 250 DPI. Larger pages get a lower DPI, or they would need too much memory
 
 FIND_PIXELS = 1280  # the long side of the copy on which lines of text are looked for
+
+SAME = str.maketrans("×：（）", "x:()")  # it cannot tell these apart
 
 LOW_CONFIDENCE, MIN_CONFIDENCE = 0.8, 0.5
 
@@ -98,6 +101,8 @@ def _ocrWords(image):
     if cuts:
         crops = engine.get_crop_img_list(image, boxes)
     if len(lone := _findLone(image, boxes)):
+        lone, more = _cutAtLines(image, lone, boxes)
+        cuts += more
         keep = [n for n, box in enumerate(boxes) if not any(_inside(box, other) for other in lone)]  # it was found, but only a part of it
         boxes = np.concatenate([boxes[keep], lone])
         crops = [crops[n] for n in keep] + list(engine.get_crop_img_list(image, lone))
@@ -139,7 +144,8 @@ def _read(engine, crops):
         sure = "".join(c if p >= SURE_LETTER else "?" for c, p in zip(text, letters))
         for at in reversed([m.start() for m in re.finditer("œe", text)]):  # it reads "œ" as "œe", which is in no word
             text, sure = text[:at + 1] + text[at + 2:], sure[:at] + ("?" if "?" in sure[at:at + 2] else "œ") + sure[at + 2:]
-        result.append((text.strip().replace("×", "x"), float(score), sure.strip().replace("×", "x")))  # it cannot tell them apart
+        text, sure = (t.strip().translate(SAME) for t in (text, sure))
+        result.append((text, float(score), sure))
     return result
 
 def _evenLight(image):
@@ -164,17 +170,27 @@ def _findLines(engine, image):
     shrink = min(1.0, FIND_PIXELS / max(image.shape[:2]))
     small = cv2.resize(image, None, fx=shrink, fy=shrink, interpolation=cv2.INTER_AREA) if shrink < 1 else image
     boxes, _ = engine.text_det(small)
-    return np.array(boxes, np.float32) / shrink if boxes is not None and len(boxes) else []
+    if boxes is None or not len(boxes):
+        return []
+    boxes = np.array(boxes, np.float32) / shrink
+    for box in boxes:  # around a lone digit, the frame can stand on one of its corners
+        (wide, up), (across, down) = box[1] - box[0], box[3] - box[0]
+        sizes = sorted((hypot(wide, up), hypot(across, down)))
+        if sizes[1] < 2 * sizes[0] and min(abs(wide), abs(up)) > 0.3 * max(abs(wide), abs(up)):
+            (a, b), (c, d) = box.min(axis=0), box.max(axis=0)
+            box[:] = (a, b), (c, b), (c, d), (a, d)
+    return boxes
 
-def _cutAtLines(image, boxes):
+def _cutAtLines(image, boxes, others=None):
     """(the boxes, cut where a drawn line of a table goes through them, [the corners of these places]).
 
-    The headings of a table with borders stand so close that they are found as one line of text.
+    The headings of a table with borders stand so close that they are found as one line of text. others: boxes that tell the usual height.
     """
     import cv2
     import numpy as np
 
-    high = float(np.median(np.linalg.norm(boxes[:, 3] - boxes[:, 0], axis=1)))
+    usual = boxes if others is None else others
+    high = float(np.median(np.linalg.norm(usual[:, 3] - usual[:, 0], axis=1)))
     _, ink = cv2.threshold(image[:, :, 1], 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
     tall = cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((max(9, int(high * 1.2)), 1), np.uint8))
     tall &= ~cv2.morphologyEx(tall, cv2.MORPH_OPEN, np.ones((1, max(4, int(high * 0.35))), np.uint8))  # a line is thin, a coloured background is not
@@ -186,23 +202,24 @@ def _cutAtLines(image, boxes):
     for box in boxes:
         (x0, top), (x1, bottom) = box.min(axis=0), box.max(axis=0)
         size, wide = float(np.linalg.norm(box[3] - box[0])), float(np.linalg.norm(box[1] - box[0]))
-        places = []
+        places, behind = [], []
         for n, x, y, w, h in drawn:
-            if h > 1.3 * size and y < top + 0.25 * size and y + h > bottom - 0.25 * size and x + w > x0 + 0.3 * size and x < x1 - 0.3 * size:
+            if h > 1.3 * size and y < top + 0.25 * size and y + h > bottom - 0.25 * size and x + w > x0 and x < x1 + 1.2 * size:
                 middle = min(max(int((top + bottom) / 2), y), y + h - 1)
                 across = np.flatnonzero(marks[middle, x:x + w] == n)
                 if len(across):
-                    places.append((x + float(across[0]) - 1.5, x + float(across[-1]) + 2.5))
+                    a, b = x + float(across[0]) - 1.5, x + float(across[-1]) + 2.5
+                    (places if a < x1 else behind).append((a, b))  # behind: it keeps this text apart from the next one
         edges = [0.0]
-        for a, b in sorted(places):
-            a, b = (a - x0) / wide, (b - x0) / wide
-            if a > edges[-1] and b < 1:
+        for a, b in sorted(places):  # a line at the edge of the text would be read as a "1"
+            a, b = max((a - x0) / wide, edges[-1]), min((b - x0) / wide, 1.0)
+            if a < b:
                 edges += [a, b]
         edges.append(1.0)
         across, along = box[1] - box[0], box[2] - box[3]
         part = lambda a, b: [box[0] + a * across, box[0] + b * across, box[3] + b * along, box[3] + a * along]
         result += [part(a, b) for a, b in zip(edges[::2], edges[1::2]) if (b - a) * wide > 0.25 * size]
-        cuts += [part(a, b) for a, b in zip(edges[1::2], edges[2::2])]
+        cuts += [part(a, b) for a, b in [*zip(edges[1::2], edges[2::2]), *(((a - x0) / wide, (b - x0) / wide) for a, b in behind)]]
     return np.array(result, np.float32), cuts
 
 def _findLone(image, boxes):
@@ -212,6 +229,13 @@ def _findLone(image, boxes):
 
     high = float(np.median(np.linalg.norm(boxes[:, 3] - boxes[:, 0], axis=1)))
     _, ink = cv2.threshold(cv2.GaussianBlur(image[:, :, 1], (5, 5), 0), 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    tall = cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((int(high * 1.5), 1), np.uint8))  # between two texts, a short piece of a drawn line looks like a "1"
+    tall &= ~cv2.morphologyEx(tall, cv2.MORPH_OPEN, np.ones((1, max(4, int(high * 0.35))), np.uint8))
+    ink[cv2.dilate(tall, np.ones((3, 9), np.uint8)) > 0] = 0
+    flat = cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((1, int(high * 1.5)), np.uint8))
+    flat &= ~cv2.morphologyEx(flat, cv2.MORPH_OPEN, np.ones((max(4, int(high * 0.25)), 1), np.uint8))
+    ink[cv2.dilate(flat, np.ones((5, 3), np.uint8)) > 0] = 0
+    del tall, flat
     for box in boxes:
         cv2.fillPoly(ink, [box.astype(np.int32)], 0)
     # Drawn lines go first. Then the letters of one word grow together
@@ -221,11 +245,11 @@ def _findLone(image, boxes):
     drawn[0] = False
     ink[drawn[marks]] = 0
     del marks
-    joined = cv2.dilate(ink, np.ones((3, max(3, int(high * 0.35))), np.uint8))
+    joined = cv2.dilate(ink, np.ones((max(3, int(high * 0.2)), max(3, int(high * 0.35))), np.uint8))  # a thin "2" can fall into two pieces
     count, _, stats, _ = cv2.connectedComponentsWithStats(joined, connectivity=8)
     found = []
     for x, y, w, h, _ in stats[1:]:
-        if 0.35 * high < h < 1.3 * high and w < 30 * high and ink[y:y + h, x:x + w].mean() > 0.12 * 255:
+        if 0.35 * high < h < 1.3 * high and w < 30 * high and ink[y:y + h, x:x + w].mean() > 0.07 * 255:
             if x > 2 and y > 2 and x + w < ink.shape[1] - 2 and y + h < ink.shape[0] - 2:
                 up, side = max(0.0, (high - h) / 2), 0.15 * high
                 found.append([(x - side, y - up), (x + w + side, y - up), (x + w + side, y + h + up), (x - side, y + h + up)])
