@@ -7,7 +7,7 @@ from .columns import Column, Line, fit
 from .constants import CARRY, FOREIGN, OTHER_KIND
 from .currency import SIGN_ONLY, findCurrency
 from .discovery import discover, itemsFromGrid
-from .documents import above, foreign, leftOut, readTwice
+from .documents import above, foreign, leftOut, readTwice, withoutNumber
 from .fields import findAmounts, findBoth, findInSentences, findLabelled, findNumber, findPlaceAndDate, findType, identifier, isTotal, segments
 from .roles import rowFits
 from .tables import Table
@@ -43,7 +43,7 @@ def parse(pages, source):
         elif (other := discover(pages, values, table.columns)) and quality(other.items()) > quality(items):
             items, unknown = other.items(), other.unknown
             notes.append("The headings of the table are unknown. Its columns were found by quantity x price = total")
-    elif unknown and ("reference" not in names or kind in ("INVOICE", "PURCHASE_ORDER")) and kind != "STOCK_LIST":  # the prices of one item can look like a table of their own
+    elif (unknown or items and not any(i.material or i.item_no for i in items)) and ("reference" not in names or kind in ("INVOICE", "PURCHASE_ORDER")) and kind != "STOCK_LIST":  # the prices of one item can look like a table of their own
         everything = [(p.number, p.rows) for p in pages]
         if (other := itemsFromBlocks(everything, values)) and quality(other) >= quality(items) and filled(other) > filled(items):
             items, blocks, unknown = other, everything, set()
@@ -104,9 +104,14 @@ def parse(pages, source):
         notes.append(note)
     if kind != "STOCK_LIST":
         found = findAmounts(blocks, values, header["currency"])
+        for name, amount in table.recap.items():
+            found[name] = [amount]
         if spoken := totalInSentence(blocks, found, items, values):
             found["gross_total"] = sorted(found.get("gross_total", []) + spoken, key=lambda f: f.rank)
         header |= pickTotals(found, items, kind)
+        if printed := [f.value for f in found.get("gross_total", []) if f.rank < 1]:
+            if header.get("gross_total") is not None and 0.005 < min(abs(p - header["gross_total"]) for p in printed) < 1:
+                notes.append(f"{UNSURE}: the total could be {min(printed, key=lambda p: abs(p - header['gross_total'])):.2f}, too")
         if any(p.scanned for p in pages) and header.get("tax_amount") is None and any(f.value for f in found.get("tax_amount", [])):
             notes.append(f"{UNSURE}: a tax is printed, but it does not fit the total")
         if kind != "PAYMENT_ADVICE" and (better := totalsByMath(blocks, items, values, header)):
@@ -121,7 +126,7 @@ def parse(pages, source):
     if tier == "OCR_HEURISTIC":  # what OCR overlooked must not go unnoticed
         goods = {"item_no", "material"} if "description" not in names and items and all(i.description for i in items) else set()  # "Item" was the heading of the goods
         goods = {name for name in goods if not any(getattr(i, name) for i in items)}
-        gaps = [f"{name} of item {n}" for name in ("item_no", "material", "description") if name in names - goods for n, item in enumerate(items, 1) if not getattr(item, name)]
+        gaps = [f"{name} of item {n}" for name in ("item_no", "material", "description") if name in names - goods for n, item in enumerate(items, 1) if not getattr(item, name) and not (name == "item_no" and n - 1 in withoutNumber(items))]
         if kind in ("INVOICE", "PURCHASE_ORDER") and items and all(i.quantity is None and i.unit_price is None for i in items):
             gaps.append("quantity and price of all items")
         if re.match(r"P0", header["document_number"] or ""):

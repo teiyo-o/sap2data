@@ -20,6 +20,7 @@ class Line:
     columns: list = None
     places: list = None
     extra: list = field(default_factory=list)
+    cut: float = None  # all discounts of the line together, as an amount
 
 def isNote(text):
     """Is this line below an item no part of its description, such as "Delivery date: 1.2.2026" or "Serial no.: 4711"?"""
@@ -200,6 +201,7 @@ def fit(row, columns, values):
     words = [(w, n) for n, cell in enumerate(row.cells) for w in cell.words]
     height = median(w.height for w, _ in words) or 1
     count = len(words)
+    named = any(c.name == "description" for c in columns)
 
     def cost(a, b, column):
         x0, x1 = words[a][0].x0, max(w.x1 for w, _ in words[a:b])
@@ -218,6 +220,8 @@ def fit(row, columns, values):
             price += 4
         if column.name in ("description", "unit") and values.number(text) is not None:
             price += 2
+        if column.name == "item_no" and named and re.search(r"[^\W\d]{3}", text):
+            price += 2  # the heading of the names can stand far to the right of them
         return price
 
     skipped = [0.0]  # an empty column of numbers is a sign of a wrong match

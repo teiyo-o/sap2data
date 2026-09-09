@@ -1,11 +1,12 @@
 import re
 from itertools import permutations
+from .. import labels
 from ..labels import fold
 from ..schemas import TOLERANCE, LineItem
 from .columns import Column, Line, byWords, findHead, fit, isCount, isNote, settle, splitHeading, splitQuantity, withLineNumber, withUnit
 from .constants import CARRY, NUMERIC
-from .fields import isTotal, meaning, segments
-from .roles import discountInPercent, findRoles, fixQuantity, mathRows, rowFits, unknownColumns
+from .fields import Found, isTotal, meaning, segments
+from .roles import discountInPercent, findRoles, fixQuantity, mathRows, rowFits, unknownColumns, withDiscounts
 from .values import TO_READER
 
 class Table:
@@ -15,6 +16,7 @@ class Table:
         self.values, self.columns, self.upper, self.lines, self.open = values, None, None, [], False
         self.unknown = set()  # what stands in columns that nobody understood
         self.starts = {}  # {page: rows of its items}
+        self.recap = {}  # {name of an amount: Found}, from a table that sums up the taxes
         self.steps = []  # how far below an item its further lines stand
 
     def _isSummary(self, rows, index, columns):
@@ -35,6 +37,12 @@ class Table:
         last = None  # the last row that belongs to an item: only what follows closely can belong to it, too
         while index < len(rows):
             row = rows[index]
+            if size := self._sumOfTaxes(rows, index, page.number):
+                self._attach(waiting, None, last, row)
+                self.open, waiting, last = False, [], None
+                index += size
+                outside.append(rows[index - 1])
+                continue
             if levels := twoLevels(rows, index, self.values):
                 self._attach(waiting, None, last, row)
                 (self.upper, self.columns), self.open, waiting, last = levels, True, [], None
@@ -85,6 +93,28 @@ class Table:
                 outside.append(row)
         self._attach(waiting, None, last)
         return outside
+
+    def _sumOfTaxes(self, rows, index, page):
+        """How many rows a table takes that sums up the taxes below the items. Only if one of its rows prints the sum of the items, a tax, and both together."""
+        start = index
+        while index < min(start + 2, len(rows) - 1) and len(rows[index].cells) < 3 and not re.search(r"\d", rows[index].text):
+            index += 1  # the title of this table
+        text = " ".join(c.text for c in rows[index].cells)
+        found = labels.ideas(text)[0]
+        if not self.lines or len(rows[index].cells) < 3 or found.count("tax") < 2 or set(found) & {"quantity", "price", "text"} or re.search(r"\d[.,]\d\d", text):
+            return 0
+        settle(self.lines, self.values)
+        sums = {round(sum(self.values.number(line.texts[c]) or 0 for line in self.lines if c < len(line.texts)), 2) for c, column in enumerate(self.lines[-1].columns or self.columns) if column.name in (None, "line_total")} - {0}
+        for size, row in enumerate(rows[index + 1:index + 20], index - start + 2):
+            numbers = [n for cell in row.cells if (n := self.values.number(cell.text)) is not None]
+            if len(numbers) < 2:
+                return 0
+            for net in (s for s in sums if any(abs(n - s) <= 0.005 for n in numbers)):
+                taxes = {t for t in numbers for both in numbers if 0 < t < 0.4 * net and abs(net + t - both) <= 0.005}
+                if len(taxes) == 1:
+                    self.recap = {"net_total": Found(net, -1, page), "tax_amount": Found(taxes.pop(), -1, page)}
+                    return size
+        return 0
 
     def _goesOn(self, row):
         """Is this row an item for sure, because its amounts fit together? A subtotal does not end a table then."""
@@ -228,6 +258,7 @@ class Table:
 
     def _items(self, columns, lines):
         settle(lines, self.values)
+        columns = withDiscounts(columns, lines, self.values)
         roles = findRoles(columns, lines, self.values)
         percent = discountInPercent(columns, lines, roles, self.values)
         self.unknown |= unknownColumns(columns, lines, roles, self.values)
@@ -265,6 +296,8 @@ class Table:
                     item[name] = splitQuantity(text, self.values)[1] or text  # "7 PC": the number belongs to the column before it
                 else:
                     item[name] = text
+            if line.cut is not None:
+                item["discount"] = line.cut
             fixQuantity(item, line, roles, self.values)
             result.append(LineItem(**item))
         sides = [{side for side, _ in line.extra} for line in lines]

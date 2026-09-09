@@ -1,8 +1,8 @@
 import re
-from itertools import permutations
+from itertools import combinations, permutations, product
 from ..labels import fold
 from ..schemas import LineItem, slack
-from .columns import splitQuantity
+from .columns import Column, splitQuantity
 from .constants import CURRENCIES, NUMERIC
 
 def rowFits(row, values):
@@ -57,6 +57,28 @@ def mathRows(lines, columns, trio, values):
         q, p, t = (splitQuantity(line.texts[c], values)[0] if c is not None and line.texts[c] else None for c in trio)
         good += None not in (q, p, t) and (t != 0 or p == 0) and any(abs(q * p * f - t) <= slack(q * f, p) for f in {factor(line, columns, values), 1.0})
     return good
+
+def withDiscounts(columns, lines, values):
+    """Several discounts, or a total before and one after them. Only the math tells, in every line: quantity x price - all discounts = the total of the line."""
+    names = [c.name for c in columns]
+    if "price_per" in names or not {"quantity", "unit_price"} <= set(names):
+        return columns
+    numbers = {c: found for c in range(len(columns)) if None not in (found := [splitQuantity(line.texts[c], values)[0] if names[c] == "quantity" else values.number(line.texts[c]) for line in lines])}
+    cuts = [c for c in numbers if names[c] in ("discount", None) and any(numbers[c]) or names[c] == "discount"][:5]
+    for q, p, t in product(*([c for c in reversed(numbers) if names[c] in some] for some in (("quantity",), ("unit_price",), ("line_total", None)))):
+        before = [a * b for a, b in zip(numbers[q], numbers[p])]
+        room = [slack(a, b) for a, b in zip(numbers[q], numbers[p])]
+        gross = [c for c in numbers if c not in (q, p, t) and names[c] in ("line_total", None) and all(abs(a - b) <= r for a, b, r in zip(numbers[c], before, room))]
+        for some in (s for size in range(len(cuts), 0, -1) for s in combinations(cuts, size)):
+            if t in some or set(some) & set(gross) or len(some) < 2 and not gross:
+                continue
+            off = [round(sum(abs(numbers[c][n]) for c in some), 2) for n in range(len(lines))]
+            if any(off) and all(abs(b - o - a) <= r for b, o, a, r in zip(before, off, numbers[t], room)):
+                for line, amount in zip(lines, off):
+                    line.cut, line.texts = amount, ["" if c in (*some, *gross) else text for c, text in enumerate(line.texts)]
+                named = {q: "quantity", p: "unit_price", t: "line_total"}
+                return [Column(named.get(n, "other" if n in (*some, *gross) or c.name in NUMERIC else c.name), c.x0, c.x1, c.heading) for n, c in enumerate(columns)]
+    return columns
 
 def findRoles(columns, lines, values):
     """Which column is which field: {name: index}. If a heading is unknown or used twice, the math decides."""

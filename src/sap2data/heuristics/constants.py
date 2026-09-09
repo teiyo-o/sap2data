@@ -21,17 +21,17 @@ AMOUNTS = ("net_total", "tax_amount", "gross_total")
 
 # Column headings, written without spaces and punctuation
 HEADINGS = {
-    "item_no": "item itemno line lineno lineitem no nr pos position posno poste postes ligne lignes noligne #",
+    "item_no": "slno sino srno item itemno line lineno lineitem no nr pos position posno poste postes ligne lignes noligne #",
     "material": "material materialno materialnumber materialcode sku part partno partnumber article articleno articlenumber itemcode itemnumber productcode productno "
                 "product reference referencearticle codearticle codeproduit refarticle refproduit noarticle numeroarticle materiel codemateriel produit",
     "description": "description itemdescription materialdescription productdescription descriptionarticle goodsandservices goods service services shorttext text details particulars "
                    "designation designationarticle libelle libellearticle denomination prestation prestations",
     "quantity": "quantity qty orderqty orderquantity orderedqty quantityordered invoicedqty billedqty units hours quantite qte qtecommandee quantitecommandee qtefacturee quantitefacturee qtelivree quantitelivree heures",
-    "unit": "unit uom um me unitofmeasure unite unitedemesure uq un",
+    "unit": "unit uom uo um me unitofmeasure unite unitedemesure uq un",
     "unit_price": "unitprice priceperunit netprice price unitcost rate costperunit prixunitaire prixunit prixunitht prixunitaireht prixunitairenet pu puht punet prix prixnet coutunitaire",
     "line_total": "netvalue amount netamount linetotal lineamount total totalamount totalprice totalvalue value extendedprice extension extendedamount montant montantht montantnet montanttotal "
-                  "montantligne valeurnette valeur totalht totalligne prixtotal prixtotalht",
-    "other": "taxcode tax vat vatrate taxrate taxamount plant deliverydate delivery codetva codetaxe taxe taxes tva tps tvq gst qst hst division livraison datedelivraison currency devise remarks remarques",
+                  "grossvalue grossamount primaryvalue valeurbrute montantbrut montantligne valeurnette valeur totalht totalligne prixtotal prixtotalht",
+    "other": "hsn hsncode hsnsac hscode codesh codehs taxcode tax vat vatrate taxrate taxamount plant deliverydate delivery codetva codetaxe taxe taxes tva tps tvq gst qst hst division livraison datedelivraison currency devise remarks remarques",
     "discount": "discount disc remise rabais escompte",
     "price_per": "per priceper priceunit unitedeprix",
     "reference": "invoicenumber invoiceno invoicenr numerodefacture nofacture facture numerofacture",

@@ -31,7 +31,7 @@ IDEAS = {
     "net": "net nets nette ht",
     "subtotal": "subtotal subtotals soustotal",
     "base": "base basis taxable imposable",
-    "tax": "tax taxes vat gst hst pst qst rst tps tvq tvp tvh tva taxe",
+    "tax": "tax taxes vat gst hst pst qst rst tps tvq tvp tvh tva taxe sgst cgst igst",
     "without": "without excl exclusive excluding excluded ex before hors avant sans",
     "with": "with incl including inclusive included avec dont compris comprise incluse inclus incluses",
     "gross": "gross brut brute bruts ttc",
@@ -41,7 +41,7 @@ IDEAS = {
     "deposit": "deposit prepaid prepayment advance downpayment acompte acomptes",
     "discount": "discount discounts disc rebate rebates reduction reductions deduction deductions less allowance remise remises rem rabais escompte ristourne moins",
     "charge": "shipping handling freight postage packing packaging carriage charges charge surcharge surcharges insurance port transport emballage frais supplement manutention assurance fee fees ecofrais",
-    "rounding": "rounding rounded arrondi arrondis",
+    "rounding": "rounding rounded round arrondi arrondis",
     "difference": "difference adjustment ajustement ecart",
     "price": "price prices prix cost costs cout couts pu",
     "unit": "unit units uom um unite unites uq mesure measure",
@@ -60,7 +60,7 @@ IDEAS = {
     "serial": "serial serie series lot lots batch batches",
     "added": "added ajoutee",  # "value added tax"
 }
-FILLERS = set("the for of our your you we us this my to be at in on a an is as from by and with all o s p le la les l de du des d en un une au aux sur chez votre vos notre nos nous vous ce cette et tous toutes par a fr mois euro euros dollar dollars canadian canadien canadiens aed ars aud bgn brl cad chf clp cny cop czk dkk eur gbp hkd huf idr ils inr jpy krw mxn myr nok nzd pen php pln ron rsd rub sar sek sgd thb try twd uah usd vnd zar".split())
+FILLERS = set("dela the for of our your you we us this my to be at in on a an is as from by and with all o s p le la les l de du des d en un une au aux sur chez votre vos notre nos nous vous ce cette et tous toutes par a fr mois euro euros dollar dollars canadian canadien canadiens aed ars aud bgn brl cad chf clp cny cop czk dkk eur gbp hkd huf idr ils inr jpy krw mxn myr nok nzd pen php pln ron rsd rub sar sek sgd thb try twd uah usd vnd zar".split())
 # Small words that OCR glues to their neighbours
 GLUED = "of the for and your our to de du des la le les chez nous vous votre notre par no nr".split()
 SHORT = "qty qte vat tva tps tvq gst qst hst net ttc tax pos ref doc sku".split()
@@ -129,6 +129,8 @@ def ideas(text):
     text = re.sub(r"(?:(?<=[a-z)])|(?<=GST|HST|PST|QST|VAT|TVA|TPS|TVQ|TVH))(?=(?:EUR|USD|GBP|CAD|CHF)\b)", " ", text)  # OCR: "Total netGBP"
     text = re.sub(r"\bn\W{0,2}o\b\.?", "no ", re.sub(r"\bq\.?\s?t(e|y)\b", r"qt\1", fold(re.sub(r"[nN][°º]s\b", "no", text))))
     text = re.sub(r"\bto be paid\b", "payable", text)
+    text = re.sub(r"\brou[a-z]d(?:ed|ing)?[ -]?off\b", "rounding", text)
+    text = re.sub(r"\b[il1][nra]voice\b", "invoice", text)  # OCR: "lnvoice", "Iavoice"
     text = re.sub(r"\bi'(?=[aeiouh])", "l'", text)  # OCR: "I'article"
     text = re.sub(r"\ba(?=payer\b|regler\b|verser\b)", "a ", text)  # OCR: "Apayer"
     text = re.sub(r"\bv\.?a\.?t\b\.?", "vat", text)

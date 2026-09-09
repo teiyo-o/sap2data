@@ -60,7 +60,7 @@ def rebuild(pages):
                 if len(cell.words) > 1 and any(re.fullmatch(r"[|¦丨一—_]+", w.text) for w in cell.words):
                     cell.words = [w for w in cell.words if not re.fullmatch(r"[|¦丨一—_]+", w.text)] or cell.words
                     cell.text = " ".join(w.text for w in cell.words)
-            row.cells[:] = [c for c in row.cells if not re.fullmatch(r"[|¦丨一]+", c.text)] or row.cells
+            row.cells[:] = [c for c in row.cells if not re.fullmatch(r"[|¦丨一]+|:", c.text)] or row.cells  # a ":" can stand far behind its label
             single = [all(len(w.text) == 1 for w in c.words) for c in row.cells]
             start = next((n for n, s in enumerate(single) if s), 0)
             end = next((n for n in range(start, len(single)) if not single[n]), len(single))

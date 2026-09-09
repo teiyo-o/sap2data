@@ -10,6 +10,7 @@ import pytest
 
 from tools.json_to_sqlite import load
 from tests.generators.generate_hard import TRICKS, make_hard, mixture
+from tests.generators.generate_pictures import FORMS, make_picture
 from tests.generators.generate_synthetic import make
 from sap2data import ParseError, cli, exporter, heuristics, labels, llm_fallback, ocr, parse_documents, parse_pdf
 from sap2data.schemas import LineItem, SapDocument

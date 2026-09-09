@@ -70,6 +70,16 @@ def readTwice(header, items, doubts, values):
                 found.append(f"{name} of item {n}")
     return found
 
+def withoutNumber(items):
+    """The free items that have no number of their own: those between 1 and 2 show that none was overlooked. With such a line, one at the end can be free, too."""
+    lines = [int(i.item_no) if re.fullmatch(r"\d{1,5}", i.item_no or "") else None for i in items]
+    count = [n for n in lines if n is not None]
+    free = [n for n, item in enumerate(items) if lines[n] is None and not item.item_no and item.line_total == 0]
+    if not count or count[0] not in (1, 10, 100) or count != [count[0] * n for n in range(1, len(count) + 1)]:
+        return []
+    last = max(n for n, number in enumerate(lines) if number is not None)
+    return free if any(n < last for n in free) else []
+
 def leftOut(items, pages, columns, values):
     """Words and codes in the row of an item that are in none of its fields: ["material" or "unit" of the wrong column, ...]."""
     squash = lambda text: re.sub(r"[^\w]", "", fold(str(text)))
@@ -81,6 +91,8 @@ def leftOut(items, pages, columns, values):
         if row is None:
             continue
         rows.remove(row)
+        if item.material and sum(bool(squash(c.text)) and squash(c.text) in map(squash, item.material.split()) or len(c.words) > 1 and squash(c.text) in squash(item.material) for c in row.cells) > 1:
+            found.append(f"material of item {n}")  # from two places
         own = [squash(v) for v in (item.item_no, item.material, item.description, item.unit, item.reference) if v]
         for cell in row.cells:
             if any(c.x0 < cell.x1 and cell.x0 < c.x1 for c in others) or values.date(cell.text) or values.number(cell.text) is not None:
