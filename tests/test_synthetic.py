@@ -613,6 +613,70 @@ def test_overlooked_text_is_found_and_a_line_is_not():
     assert ocr._inside(np.array([[62, 205], [90, 205], [90, 220], [62, 220]]), found[0]) and not ocr._inside(seen[0], found[0])
 
 
+def letters_at(*places):
+    """A white page with dark letters, 10 pixels wide, that begin at these places."""
+    import numpy as np
+    page = np.full((300, 900, 3), 255, np.uint8)
+    for x in places:
+        page[105:130, x:x + 10] = 0
+    return page
+
+
+frame = lambda x0, x1: [[x0, 100], [x1, 100], [x1, 135], [x0, 135]]
+
+
+@pytest.mark.parametrize("first, second", [((95, 175), (152, 330)), ((95, 215), (175, 330)), ((95, 190), (155, 330))])
+def test_the_end_of_a_code_is_not_read_twice(first, second):
+    """The boxes of a code and of the text beside it overlap: "MX31471" and "1 Poignée". Each letter belongs to one of them."""
+    import numpy as np
+    page = letters_at(100, 113, 126, 139, 155, 200, 213, 226, 250, 263, 276, 300)
+    one, two = ocr._partBoxes(page, np.array([frame(*first), frame(*second)], np.float32)).values()
+    assert 165 <= one[:, 0].max() <= two[:, 0].min() <= 200 and one[:, 0].min() == 95 and two[:, 0].max() == 330
+
+
+def test_a_box_that_ends_inside_a_word_gets_the_rest_of_it():
+    """One box holds "Hydraulic hos" and half of the "e", the other one "se"."""
+    import numpy as np
+    page = letters_at(100, 113, 140, 153, 166, 179)
+    box, = ocr._partBoxes(page, np.array([frame(95, 183), frame(164, 198)], np.float32)).values()
+    assert (round(float(box[:, 0].min())), round(float(box[:, 0].max()))) == (95, 198)
+
+
+def test_boxes_that_share_only_white_stay_as_they_are():
+    import numpy as np
+    page = letters_at(100, 113, 200, 213)
+    assert ocr._partBoxes(page, np.array([frame(95, 170), frame(150, 230)], np.float32)) is None
+    assert ocr._partBoxes(page, np.array([frame(95, 130), frame(190, 230)], np.float32)) is None
+
+
+@pytest.mark.parametrize("gap, names", [(True, ["item_no", "material", "description", "line_total"]), (False, ["item_no", "description", "line_total"])])
+def test_one_heading_above_codes_and_names(gap, names):
+    """A scan can bring the headings "Material" and "Description" together. A wide space between them tells that they are two."""
+    from sap2data.ocr import Cell, Word
+    at = 110 if gap else 76
+    head, = rows_of([(40, "No."), (300, "Amount")])
+    words = [Word("Material", 60, 95 if gap else 73, 0, 10), Word("Description", at, at + 40, 0, 10)]
+    head.cells.insert(1, Cell("Material Description", 60, at + 40, words))
+    rows = []
+    for code, name in (("A85490", "Safety valve"), ("1098658", "Bearing 6204")):
+        row, = rows_of([(40, "1"), (300, "30.00")])
+        first, *more = name.split()
+        row.cells.insert(1, Cell(f"{code} {name}", 60, 170, [Word(code, 60, 98, 0, 10), Word(first, 110, 135, 0, 10), Word(more[0], 138, 170, 0, 10)]))
+        rows.append(row)
+    columns = [heuristics.Column("item_no", 40, 52, "No."), heuristics.Column("description", 60, at + 40, "Material Description"), heuristics.Column("line_total", 300, 330, "Amount")]
+    found = heuristics.withMaterial(columns, rows, [head])
+    assert [c.name for c in found] == names
+    texts, _ = heuristics.fit(rows[1], found, heuristics.Values([]))
+    assert texts[1:-1] == (["1098658", "Bearing 6204"] if gap else ["1098658 Bearing 6204"])
+
+
+@pytest.mark.parametrize("more, number", [("with us 309992", "309992"), ("chez nous 309992", "309992"), ("309992", "309992"), ("Quantity 309992", None)])
+def test_the_vendor_number_stands_on_the_nearest_line(more, number):
+    """On a crooked scan, a value can stand between two lines, and a label can go on in the next cell."""
+    page = OnePage((0, [(40, "Harrow & Pike"), (300, "Invoice no.")]), (6, [(420, "26/84042")]), (13, [(300, "Your vendor no.")]), (17, [(410, more)]), (30, [(300, "Currency"), (420, "USD")]))
+    assert heuristics.parse([page], "x.pdf").vendor_id == number
+
+
 def test_oe_is_read_as_one_letter():
     class Engine:
         def text_rec(self, crops, return_word_box):
@@ -640,6 +704,42 @@ def test_numbers_of_lines_that_count_up_confirm_each_other():
     def doubts(*numbers):
         return heuristics.readTwice({}, [LineItem(item_no=n, quantity=1, unit_price=2, line_total=2) for n in numbers], [("3", "nothing")], heuristics.Values([]))
     assert doubts("1", "2", "3") == [] and doubts("1", "3") == ["item_no of item 2"] and doubts("2", "3") == ["item_no of item 2"]
+
+
+@pytest.mark.parametrize("form", FORMS)
+def test_several_discounts_and_price_conditions(form, tmp_path):
+    """The forms of generate_pictures.py, as digital PDFs."""
+    for seed in range(1, 26):
+        pdf, want = FORMS[form](seed)
+        (tmp_path / "new.pdf").write_bytes(pdf)
+        document = parse_pdf(tmp_path / "new.pdf", use_llm=False)
+        check(document, want)
+        assert (document.metadata.audit_status, document.other_charges) == (want["status"], want.get("other_charges")), (seed, document.metadata.confidence_notes)
+
+
+@pytest.mark.parametrize("form,seed,width", [("tax_summary", 2, 1400), ("tax_summary", 8, 1000), ("conditions", 5, 1000), ("conditions", 1, 1400)])
+def test_a_bill_that_is_only_a_picture(form, seed, width, tmp_path):
+    want = make_picture(tmp_path / "picture.pdf", form, seed, width)
+    document = parse_pdf(tmp_path / "picture.pdf", use_llm=False)
+    check(document, want)
+    assert (document.metadata.audit_status, document.other_charges) == (want["status"], want["other_charges"])
+
+
+def test_discounts_count_only_if_every_line_adds_up():
+    names = ("quantity", "unit_price", "line_total", "discount", None, "line_total")
+    def read(*rows):
+        lines = [heuristics.Line(list(r)) for r in rows]
+        found = heuristics.withDiscounts([heuristics.Column(n, 50 * k, 50 * k + 40, "x") for k, n in enumerate(names)], lines, heuristics.Values(["12.50"]))
+        return [line.cut for line in lines], [c.name for c in found]
+    right = ("5", "120.00", "600.00", "13.50", "30.00", "556.50")
+    assert read(right, ("5", "0.00", "0.00", "0.00", "0.00", "0.00")) == ([43.5, 0], ["quantity", "unit_price", "other", "other", "other", "line_total"])
+    assert read(right, ("5", "10.00", "50.00", "1.00", "0.00", "48.00")) == ([None, None], list(names))
+
+
+def test_free_items_without_a_number():
+    def free(*numbers):
+        return heuristics.withoutNumber([LineItem(item_no=n, line_total=0 if n is None else 5) for n in numbers])
+    assert free("1", None, "2", None) == [1, 3] and free("1", "2", None) == [] and free("1", None, "3") == []
 
 
 def test_totals_in_one_row_are_no_summary_of_taxes():

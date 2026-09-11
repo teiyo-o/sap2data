@@ -3,7 +3,7 @@ from .. import labels
 from ..labels import fold
 from ..schemas import TOLERANCE, UNREADABLE, UNSURE, Metadata, SapDocument
 from .blocks import itemsFromBlocks
-from .columns import Column, Line, fit
+from .columns import Column, Line, fit, twoNames
 from .constants import CARRY, FOREIGN, OTHER_KIND
 from .currency import SIGN_ONLY, findCurrency
 from .discovery import discover, itemsFromGrid
@@ -147,6 +147,10 @@ def parse(pages, source):
                 and labels.amountLabel(r.cells[-2].text) is None and not CARRY.match(re.sub(r"\W+", " ", fold(r.cells[0].text)).strip()) for _, rows in blocks for r in rows):
             gaps.append("net_total")  # the sum of the items is printed, but its label is not readable
         gaps += [name for name in ("document_number", "vendor_id") if re.search(r"(\w)\1{5}", header[name] or "")]
+        if header["vendor_id"] and header["vendor_id"] == header["document_number"]:
+            gaps.append("vendor_id")  # one number cannot be both
+        if "material" not in names and any(c.name == "description" and twoNames(c.heading) for c in table.columns or []):  # one column or two?
+            gaps += [f"material of item {n}" for n, item in enumerate(items, 1) if not item.material and re.match(r"(?=\S*\d)\S{5,}\s+\S*[^\W\d]{2}", item.description or "")]
         gaps += readTwice(header, items, [d for p in pages for d in p.doubts], values)
         gaps += leftOut(items, pages, table.columns, values)
         if gaps:

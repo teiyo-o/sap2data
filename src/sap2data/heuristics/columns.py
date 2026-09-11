@@ -193,6 +193,39 @@ def withLineNumber(columns, rows, before=()):
         return [*columns[:n], Column("item_no", min(column.x0, *(cells[0].x0 for cells in below)), right, "No."), Column(name, left, max(column.x1, left + 1), rest), *columns[n + 1:]]
     return columns
 
+def twoNames(heading):
+    """Is this "Material Description", which can stand above one column or above two?"""
+    letters = plain(heading)
+    return any(HEADING.get(letters[:n]) == "material" and HEADING.get(letters[n:]) == "description" for n in range(1, len(letters)))
+
+def withMaterial(columns, rows, band):
+    """"Material   Description" can be one text above two columns, if a scan brought them together: the wide space is still there, and the names below start where "Description" does."""
+    if len(band) != 1 or any(c.name == "material" for c in columns):
+        return columns
+    words = [w for c in band[0].cells for w in c.words]
+    for n, column in enumerate(columns):
+        if column.name != "description" or not twoNames(column.heading):
+            continue
+        at = next((k for k in range(1, len(words)) if HEADING.get(plain(words[k].text)) == "description" and words[k].x1 > column.x0 and words[k].x0 < column.x1
+                   and any(HEADING.get(plain(" ".join(w.text for w in words[i:k]))) == "material" for i in range(max(0, k - 3), k))), None)
+        if at is None or words[at].x0 - words[at - 1].x1 <= 0.45 * words[at].height:
+            continue
+        start, height, codes = words[at].x0, words[at].height, []
+        end = columns[n + 1].x0 if n + 1 < len(columns) else float("inf")
+        for row in rows:
+            mine = [w for c in row.cells for w in c.words if w.x0 > column.x0 - 0.5 * height and w.x0 < min(end, max(column.x1, start + 1))]
+            before = [w for w in mine if w.x0 < start - 0.6 * height]
+            if len(row.cells) < 3 or not before:
+                continue  # more text of an item
+            if len(before) != 1 or not re.search(r"\d", before[0].text) or len(before[0].text) < 4 or len(mine) < 2 or abs(mine[1].x0 - start) > 0.8 * height:
+                break
+            codes.append(before[0])
+        else:
+            if codes:
+                right = min(max(w.x1 for w in codes), start - 0.1 * height)
+                return [*columns[:n], Column("material", min(column.x0, *(w.x0 for w in codes)), right, "Material"), Column("description", start, max(column.x1, start + 1), words[at].text), *columns[n + 1:]]
+    return columns
+
 def fit(row, columns, values):
     """Give every word of a row to a column, from left to right, and return the text of each column and its place.
 

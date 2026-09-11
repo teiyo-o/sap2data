@@ -3,7 +3,7 @@ from itertools import permutations
 from .. import labels
 from ..labels import fold
 from ..schemas import TOLERANCE, LineItem
-from .columns import Column, Line, byWords, findHead, fit, isCount, isNote, settle, splitHeading, splitQuantity, withLineNumber, withUnit
+from .columns import Column, Line, byWords, findHead, fit, isCount, isNote, settle, splitHeading, splitQuantity, withLineNumber, withMaterial, withUnit
 from .constants import CARRY, NUMERIC
 from .fields import Found, isTotal, meaning, segments
 from .roles import discountInPercent, findRoles, fixQuantity, mathRows, rowFits, unknownColumns, withDiscounts
@@ -56,7 +56,8 @@ class Table:
                     index += size + 1
                     continue
                 self._attach(waiting, None, last, row)
-                self.columns, self.upper, self.open, waiting, last = withLineNumber(withUnit(columns, rows[index + size:index + size + 4], self.values), rows[index + size:index + size + 6], self.columns), None, True, [], None
+                columns = withLineNumber(withUnit(columns, rows[index + size:index + size + 4], self.values), rows[index + size:index + size + 6], self.columns)
+                self.columns, self.upper, self.open, waiting, last = withMaterial(columns, rows[index + size:index + size + 6], rows[index:index + size]), None, True, [], None
                 index += size
                 continue
             index += 1
