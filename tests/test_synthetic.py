@@ -613,6 +613,22 @@ def test_overlooked_text_is_found_and_a_line_is_not():
     assert ocr._inside(np.array([[62, 205], [90, 205], [90, 220], [62, 220]]), found[0]) and not ocr._inside(seen[0], found[0])
 
 
+@pytest.mark.parametrize("heading, two", [("Material Description", True), ("No. Material Description", True), ("Article Désignation", True), ("Description", False), ("No. Description", False), ("Material", False), ("Quantity Description", False)])
+def test_headings_that_can_be_two(heading, two):
+    assert heuristics.twoNames(heading) is two
+
+
+def test_codes_and_names_in_one_column_of_a_scan_are_not_certain():
+    """If nothing tells whether "Material Description" is one column or two, the result says so."""
+    rows = ((0, [(40, "Harrow & Pike"), (400, "Invoice #36258")]), (30, [(40, "Date: 2026-03-14")]), (45, [(40, "Currency: USD")]), (110, [(40, "Material Description"), (250, "Quantity"), (350, "Unit price"), (450, "Amount")]),
+            (130, [(40, "A85490 Safety valve"), (250, "2"), (350, "10.00"), (450, "20.00")]), (200, [(350, "Total:"), (450, "20.00")]))
+    page = OnePage(*rows)
+    assert heuristics.parse([page], "x.pdf").metadata.audit_status == "VALID"
+    page.scanned = True
+    document = heuristics.parse([page], "x.pdf")
+    assert document.metadata.audit_status == "INCOMPLETE" and any("material of item 1" in n for n in document.metadata.confidence_notes)
+
+
 def letters_at(*places):
     """A white page with dark letters, 10 pixels wide, that begin at these places."""
     import numpy as np
