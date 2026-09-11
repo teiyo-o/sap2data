@@ -693,6 +693,35 @@ def test_the_vendor_number_stands_on_the_nearest_line(more, number):
     assert heuristics.parse([page], "x.pdf").vendor_id == number
 
 
+@pytest.mark.parametrize("label, name", [("Sumofitemswithout tax", "net_total"), ("Sumofitems", "net_total"), ("Net valueofall items:", "net_total"), ("Totalofall items", "net_total"), ("Sommedesarticles", None), ("Allseasonstyres", None)])
+def test_labels_of_totals_without_their_spaces(label, name):
+    assert (labels.amountLabel(label) or [None])[0] == name
+
+
+def bent_bill(label, last):
+    """A photo of a bent page: the right half of every line stands lower than the left one."""
+    page = OnePage((0, [(40, "Harrow & Pike"), (400, "Invoice #36258")]), (30, [(40, "Date: 2026-03-14")]), (45, [(40, "Currency: USD")]), (100, [(40, "Pos"), (90, "Item code"), (180, "Product")]), (107, [(300, "Quantity"), (380, "Unit price"), (460, "Amount")]),
+                   (120, [(40, "1"), (90, "A13541"), (180, "Bearing 6204")]), (127, [(300, "2"), (380, "10.00"), (460, "20.00")]), (140, [(40, "2"), (90, "A90825"), (180, "Hex bolt M8")]), (147, [(300, "3"), (380, "10.00"), (460, "30.00")]),
+                   (170, [(330, label), (460, last)]), (185, [(330, "VAT 20%:"), (460, "10.00")]), (200, [(330, "Amount to be paid:"), (460, "60.00")]))
+    page.scanned = True
+    return heuristics.parse([page], "x.pdf")
+
+
+@pytest.mark.parametrize("label", ["Net value of all items:", "Netvalu ofal itms"])
+def test_a_total_is_no_part_of_a_name(label):
+    document = bent_bill(label, "50.00")
+    assert [(i.material, i.description, i.line_total) for i in document.items] == [("A13541", "Bearing 6204", 20), ("A90825", "Hex bolt M8", 30)]
+
+
+def test_the_sum_of_the_items_is_no_tax():
+    """The label of the net total is hardly readable, and only its last word is known."""
+    page = OnePage((0, [(40, "Harrow & Pike"), (400, "Invoice #36258")]), (30, [(40, "Date: 2026-03-14")]), (45, [(40, "Currency: USD")]), (110, [(40, "Description"), (250, "Quantity"), (350, "Unit price"), (450, "Amount")]),
+                   (130, [(40, "Oak chair"), (250, "2"), (350, "10.00"), (450, "20.00")]), (160, [(300, "Smofitmswtout tax"), (450, "20.00")]), (175, [(300, "Sales tax 0%"), (450, "0.00")]), (190, [(300, "Total including sales tax"), (450, "20.00")]))
+    page.scanned = True
+    document = heuristics.parse([page], "x.pdf")
+    assert document.net_total == 20 or document.metadata.audit_status != "VALID"
+
+
 def test_oe_is_read_as_one_letter():
     class Engine:
         def text_rec(self, crops, return_word_box):

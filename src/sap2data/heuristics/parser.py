@@ -133,18 +133,21 @@ def parse(pages, source):
             gaps.append("document_number (O or 0)")
         if header["currency"] in ("EUR", "GBP") and note == SIGN_ONLY:
             gaps.append("currency sign (€ or £)")
+        totals = {header.get(name) for name in ("net_total", "tax_amount", "gross_total")} - {None, 0}
         for n, item in enumerate(items, 1):
             for name in ("material", "description", "reference"):
                 text = getattr(item, name) or ""
                 if re.match(r"[€£$] ", text) or re.search(r"^0000|(\w)\1{5}", text):  # OCR miscounts "000000", and a sign belongs to an amount
                     gaps.append(f"{name} of item {n}")
+            if any(re.search(r"\d[.,]\d\d$", w) and values.number(w) in totals for w in (item.description or "").split()):  # a total that slipped into a name
+                gaps.append(f"description of item {n}")
         gaps += [f"unit of item {n}" for n, item in enumerate(items, 1) if re.search(r"\d|\s[Il|]$", item.unit or "")]  # "EA 1": the line between two columns
         units = [n for n, item in enumerate(items, 1) if item.unit]
         if "unit" not in names and len(units) < len(items) / 2:  # a speck beside a number looks like a letter
             gaps += [f"unit of item {n}" for n in units]
         if kind == "INVOICE" and header["net_total"] is None and items and None not in (total := [i.line_total for i in items]) and any(
                 len(r.cells) > 1 and values.number(r.cells[-1].text) is not None and abs(values.number(r.cells[-1].text) - sum(total)) <= TOLERANCE and re.search(r"[^\W\d]{3}", r.cells[-2].text)
-                and labels.amountLabel(r.cells[-2].text) is None and not CARRY.match(re.sub(r"\W+", " ", fold(r.cells[0].text)).strip()) for _, rows in blocks for r in rows):
+                and (labels.amountLabel(r.cells[-2].text) or ("tax_amount",))[0] == "tax_amount" and not CARRY.match(re.sub(r"\W+", " ", fold(r.cells[0].text)).strip()) for _, rows in blocks for r in rows):
             gaps.append("net_total")  # the sum of the items is printed, but its label is not readable
         gaps += [name for name in ("document_number", "vendor_id") if re.search(r"(\w)\1{5}", header[name] or "")]
         if header["vendor_id"] and header["vendor_id"] == header["document_number"]:

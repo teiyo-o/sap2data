@@ -63,7 +63,7 @@ IDEAS = {
 FILLERS = set("dela the for of our your you we us this my to be at in on a an is as from by and with all o s p le la les l de du des d en un une au aux sur chez votre vos notre nos nous vous ce cette et tous toutes par a fr mois euro euros dollar dollars canadian canadien canadiens aed ars aud bgn brl cad chf clp cny cop czk dkk eur gbp hkd huf idr ils inr jpy krw mxn myr nok nzd pen php pln ron rsd rub sar sek sgd thb try twd uah usd vnd zar".split())
 # Small words that OCR glues to their neighbours
 GLUED = "of the for and your our to de du des la le les chez nous vous votre notre par no nr".split()
-SHORT = "qty qte vat tva tps tvq gst qst hst net ttc tax pos ref doc sku".split()
+SHORT = "qty qte vat tva tps tvq gst qst hst net ttc tax pos ref doc sku sum".split()
 MONTHS = "jan feb mar apr may jun jul aug sep sept oct nov dec janv fev fevr mars avr avril mai juin juil aout january february march april june july august september october november december janvier fevrier juillet septembre octobre novembre decembre".split()
 
 
@@ -93,7 +93,9 @@ def _unglue(word):
         return ()
     for end in range(len(word), 1, -1):
         part = word[:end]
-        found = (KNOWN[part],) if part in KNOWN and (end > 3 or part in SHORT) else () if part in GLUED or len(part) > 4 and part in FILLERS or part in ("with", "us", "by", "on", "in") else None
+        found = (KNOWN[part],) if part in KNOWN and (end > 3 or part in SHORT) else () if part in GLUED or len(part) > 4 and part in FILLERS or part in ("with", "us", "by", "on", "in", "all") else None
+        if found is None and end > 4 and part.endswith("s") and part[:-1] in KNOWN:  # "sumofitems"
+            found = (KNOWN[part[:-1]],)
         if part in ("no", "nr"):
             found = ("number",)
         if found is not None and (rest := _unglue(word[end:])) is not None:

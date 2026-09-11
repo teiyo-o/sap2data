@@ -151,10 +151,12 @@ class Table:
     def _soFar(self, row):
         """Is this row only a word and the sum of the items so far, such as "Transport 1,234.00" at the end of a page?"""
         c = next((n for n, column in enumerate(self.columns) if column.name == "line_total"), len(self.columns) - 1)
-        if self.columns[c].name not in (None, "line_total") or len(row.cells) != 2 or len(self.lines) < 2 or any(line.columns is not None and len(line.columns) <= c for line in self.lines) or isTotal(row, self.values):
+        known = self.columns[c].name in (None, "line_total")
+        c += len(self.upper or ())  # the names of these items stand a line above their amounts
+        if not known or len(row.cells) != 2 or len(self.lines) < 2 or any(line.columns is not None and len(line.columns) <= c for line in self.lines) or isTotal(row, self.values):
             return False
         amount = self.values.number(row.cells[1].text)
-        return amount is not None and abs(sum(self.values.number(line.texts[c]) or 0 for line in self.lines) - amount) <= TOLERANCE
+        return amount is not None and abs(sum(self.values.number(line.texts[c]) or 0 for line in self.lines if c < len(line.texts)) - amount) <= TOLERANCE
 
     def _isRate(self, row):
         """Is this "19.00 | 1,000.00 | 190.00", a rate, a base and a tax, in a small table below the items?"""
