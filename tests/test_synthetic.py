@@ -640,3 +640,13 @@ def test_numbers_of_lines_that_count_up_confirm_each_other():
     def doubts(*numbers):
         return heuristics.readTwice({}, [LineItem(item_no=n, quantity=1, unit_price=2, line_total=2) for n in numbers], [("3", "nothing")], heuristics.Values([]))
     assert doubts("1", "2", "3") == [] and doubts("1", "3") == ["item_no of item 2"] and doubts("2", "3") == ["item_no of item 2"]
+
+
+def test_totals_in_one_row_are_no_summary_of_taxes():
+    """The name of the last item stands above them, and is no title."""
+    page = OnePage((0, [(40, "Tax Invoice")]), (15, [(40, "Number: 26/86042")]), (30, [(40, "Date: 2026-03-14")]), (45, [(40, "Currency: EUR")]),
+                   (100, [(40, "Item"), (250, "Quantity"), (350, "Price"), (450, "Net amount")]), (115, [(40, "1072517"), (250, "2"), (350, "10.00"), (450, "20.00")]), (128, [(40, "Copper wire")]),
+                   (150, [(40, "1099279"), (250, "3"), (350, "10.00"), (450, "30.00")]), (163, [(40, "Hydraulic hose")]),
+                   (190, [(40, "Total excluding VAT"), (250, "VAT 20% on net value"), (450, "Total payable")]), (202, [(60, "50.00"), (280, "10.00"), (460, "60.00")]))
+    document = heuristics.parse([page], "x.pdf")
+    assert [i.description for i in document.items] == ["Copper wire", "Hydraulic hose"] and document.gross_total == 60

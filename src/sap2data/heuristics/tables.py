@@ -97,7 +97,7 @@ class Table:
     def _sumOfTaxes(self, rows, index, page):
         """How many rows a table takes that sums up the taxes below the items. Only if one of its rows prints the sum of the items, a tax, and both together."""
         start = index
-        while index < min(start + 2, len(rows) - 1) and len(rows[index].cells) < 3 and not re.search(r"\d", rows[index].text):
+        while index < min(start + 2, len(rows) - 1) and len(rows[index].cells) < 3 and not re.search(r"\d", rows[index].text) and re.search(r"\b(?:summary|recap\w*|tax\w*|vat|tva)\b", fold(rows[index].text)):
             index += 1  # the title of this table
         text = " ".join(c.text for c in rows[index].cells)
         found = labels.ideas(text)[0]
@@ -109,6 +109,8 @@ class Table:
             numbers = [n for cell in row.cells if (n := self.values.number(cell.text)) is not None]
             if len(numbers) < 2:
                 return 0
+            if size == index - start + 2:
+                continue  # the first row: a table of one row is the totals themselves
             for net in (s for s in sums if any(abs(n - s) <= 0.005 for n in numbers)):
                 taxes = {t for t in numbers for both in numbers if 0 < t < 0.4 * net and abs(net + t - both) <= 0.005}
                 if len(taxes) == 1:
