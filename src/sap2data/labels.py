@@ -55,7 +55,7 @@ IDEAS = {
     "weight": "weight weights poids volume volumes",
     "rate": "rate rates percent percentage taux cours",
     "plus": "plus additional",
-    "modifier": "blanket frame framework sales output cash special speciale commercial commerciale pro forma proforma bon cadre ouverte cumulative recapitulative harmonized harmonised harmonisee vente ventes federal federale provincial provinciale quebec collected collectee",
+    "modifier": "blanket frame framework sales output cash special speciale trade promo promotional promotionnelle commercial commerciale pro forma proforma bon cadre ouverte cumulative recapitulative harmonized harmonised harmonisee vente ventes federal federale provincial provinciale quebec collected collectee",
     "list": "list lists liste listes catalogue report overview etat bordereau specification releve",
     "serial": "serial serie series lot lots batch batches",
     "added": "added ajoutee",  # "value added tax"

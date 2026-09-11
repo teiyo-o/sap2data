@@ -74,9 +74,10 @@ def withDiscounts(columns, lines, values):
                 continue
             off = [round(sum(abs(numbers[c][n]) for c in some), 2) for n in range(len(lines))]
             if any(off) and all(abs(b - o - a) <= r for b, o, a, r in zip(before, off, numbers[t], room)):
+                named = {q: "quantity", p: "unit_price", t: "line_total"}
+                some += tuple(c for c in numbers if c not in named and names[c] in ("discount", None) and not any(numbers[c]))  # nothing but zeros
                 for line, amount in zip(lines, off):
                     line.cut, line.texts = amount, ["" if c in (*some, *gross) else text for c, text in enumerate(line.texts)]
-                named = {q: "quantity", p: "unit_price", t: "line_total"}
                 return [Column(named.get(n, "other" if n in (*some, *gross) or c.name in NUMERIC else c.name), c.x0, c.x1, c.heading) for n, c in enumerate(columns)]
     return columns
 
