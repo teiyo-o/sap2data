@@ -106,6 +106,9 @@ def _ocrWords(image):
         keep = [n for n, box in enumerate(boxes) if not any(_inside(box, other) for other in lone)]  # it was found, but only a part of it
         boxes = np.concatenate([boxes[keep], lone])
         crops = [crops[n] for n in keep] + list(engine.get_crop_img_list(image, lone))
+    if apart := _partBoxes(image, boxes):
+        boxes = np.array(list(apart.values()), np.float32)
+        crops = [crops[n] if n >= 0 else engine.get_crop_img_list(image, [box])[0] for n, box in zip(apart, boxes)]
     texts = _read(engine, crops)
     words, doubts, lines, pieces, single = [], [], [], [], []
     for box, crop, (text, score, sure) in zip(boxes, crops, texts):
@@ -135,6 +138,55 @@ def _inside(box, other):
     (a, b), (c, d) = box.min(axis=0), box.max(axis=0)
     (e, f), (g, h) = other.min(axis=0), other.max(axis=0)
     return max(0, min(c, g) - max(a, e)) * max(0, min(d, h) - max(b, f)) > 0.6 * (c - a) * (d - b)
+
+def _partBoxes(image, boxes):
+    """{number of a box: box}, so that no letter lies in two of them and is read twice. None if there is nothing to change. Changed boxes have negative numbers.
+
+    Two texts are parted in the white between them. Without such a white, the two boxes hold parts of one word, and become one.
+    """
+    import cv2
+    import numpy as np
+
+    result, changed = {n: box.copy() for n, box in enumerate(boxes)}, set()
+    left, right = boxes[:, [0, 3], 0].mean(axis=1), boxes[:, [1, 2], 0].mean(axis=1)
+    top, bottom = boxes[:, :, 1].min(axis=1), boxes[:, :, 1].max(axis=1)
+    for a in np.argsort(left).tolist():
+        for b in np.flatnonzero((left > left[a]) & (left < right[a] - 1) & (right > right[a] + 1) & (top < bottom[a]) & (bottom > top[a])).tolist():
+            if a not in result or b not in result:
+                continue
+            one, two = result[a], result[b]
+            begin, end = float(two[[0, 3], 0].mean()), float(one[[1, 2], 0].mean())  # both boxes cover what lies between
+            up, down = max(one[1][1], two[0][1]), min(one[2][1], two[3][1])
+            high = min(one[2][1] - one[1][1], two[3][1] - two[0][1])
+            if end - begin <= 1 or down - up < 0.6 * high:
+                continue
+            x0, x1 = int(max(one[:, 0].min(), begin - 1.5 * high, 0)), int(min(two[:, 0].max(), end + 1.5 * high))
+            part = image[max(0, int(up + 0.1 * high)):max(1, int(down - 0.1 * high)), x0:x1, 1]
+            if not part.size:
+                continue
+            _, ink = cv2.threshold(part, 0, 1, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+            dark = np.flatnonzero(ink.sum(axis=0) > 0.05 * high) + x0
+            if not ((dark > begin) & (dark < end)).any():
+                continue  # they only share white
+            white = [(q - p, float(p), float(q)) for p, q in zip(dark, dark[1:]) if p < end + 0.3 * high and q > begin - 0.3 * high]
+            size, start, stop = max(white, default=(0, 0, 0))
+            if size > 0.23 * high:
+                middle = (start + stop) / 2
+                _move(one, 1, min(max(end, start + 2), middle))
+                _move(two, 0, max(min(begin, stop - 2), middle))
+                changed |= {a, b}
+            else:
+                _move(one, 1, float(two[[1, 2], 0].mean()))
+                right[a] = right[b]
+                del result[b]
+                changed = changed - {b} | {a}
+    return {-1 - n if n in changed else n: box for n, box in result.items()} if changed else None
+
+def _move(box, side, x):
+    """Move the left (0) or right (1) side of a box to x, along its text."""
+    for near, far in ((0, 1), (3, 2)) if side == 0 else ((1, 0), (2, 3)):
+        share = (x - box[far][0]) / ((box[near][0] - box[far][0]) or 1)
+        box[near] = box[far] + share * (box[near] - box[far])
 
 def _read(engine, crops):
     """[(text, confidence, the same text with "?" for every letter that is not certain)] of pictures of lines."""
