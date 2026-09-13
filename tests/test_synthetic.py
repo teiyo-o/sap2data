@@ -693,7 +693,7 @@ def test_the_vendor_number_stands_on_the_nearest_line(more, number):
     assert heuristics.parse([page], "x.pdf").vendor_id == number
 
 
-@pytest.mark.parametrize("label, name", [("Sumofitemswithout tax", "net_total"), ("Sumofitems", "net_total"), ("Net valueofall items:", "net_total"), ("Totalofall items", "net_total"), ("Sommedesarticles", None), ("Allseasonstyres", None)])
+@pytest.mark.parametrize("label, name", [("Sumofitemswithout tax", "net_total"), ("Sumofitems", "net_total"), ("Net valueofall items:", "net_total"), ("Totalofall items", "net_total"), ("Sommedesarticles", "net_total"), ("Allseasonstyres", None)])
 def test_labels_of_totals_without_their_spaces(label, name):
     assert (labels.amountLabel(label) or [None])[0] == name
 

@@ -162,6 +162,9 @@ class Table:
         """Is this "19.00 | 1,000.00 | 190.00", a rate, a base and a tax, in a small table below the items?"""
         if not self.lines or self.columns is self.lines[-1].columns or len(row.cells) != 3:
             return False
+        places = [next((n for n, c in enumerate(self.columns) if c.name == name), None) for name in NUMERIC]
+        if self.upper and None not in places and mathRows([Line(fit(row, self.columns, self.values)[0])], self.columns, places, self.values) == 1:
+            return False  # "3 | 10.00 | 30.00" is an item, although 3 is 10 % of 30, too
         numbers = sorted(self.values.number(c.text.replace("%", "")) or 0 for c in row.cells)
         return any(0 < rate < 35 and base > 0 and abs(base * rate / 100 - tax) <= TOLERANCE for rate, base, tax in permutations(numbers))
 
