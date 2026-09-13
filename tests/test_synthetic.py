@@ -722,6 +722,32 @@ def test_the_sum_of_the_items_is_no_tax():
     assert document.net_total == 20 or document.metadata.audit_status != "VALID"
 
 
+@pytest.mark.parametrize("label, idea", [("Compte foumisseur", "vendor"), ("N° foumisseur", "vendor"), ("Nurnéro de facture", "number"), ("Internal", None)])
+def test_letters_that_look_like_others(label, idea):
+    """On a blurred scan, "rn" looks like "m"."""
+    assert (idea in labels.ideas(label)[0]) if idea else labels.ideas(label)[1] == 1
+
+
+@pytest.mark.parametrize("height", [9, 13])
+def test_a_name_that_goes_on_after_a_page_break(height):
+    """Its lines are 12 apart. On a scan, the text looks higher than that."""
+    def tall(page):
+        for row in page.rows:
+            row.bottom = row.top + height
+            for word in (w for c in row.cells for w in c.words):
+                word.bottom = word.top + height
+        return page
+    head = (100, [(40, "Item code"), (120, "Description"), (300, "Quantity"), (380, "Unit price"), (460, "Amount")])
+    item = lambda y, code, name, n: (y, [(40, code), (120, name), (300, str(n)), (380, "7.00"), (460, f"{7 * n}.00")])
+    more = lambda y, text: (y, [(120, text)])
+    first = tall(OnePage((0, [(40, "Harrow & Pike"), (400, "Invoice #36258")]), (30, [(40, "Date: 2026-03-14")]), (45, [(40, "Currency: USD")]), head,
+                         item(120, "A13541", "Copper wire, long", 2), more(132, "and galvanized,"), more(144, "for kitchens"), item(157, "A90825", "Oak chair, long", 3), more(169, "and painted,")))
+    second = tall(OnePage(head, more(120, "for gardens"), item(133, "A77120", "Hex bolt, long", 4), more(145, "and galvanized,"), more(157, "for bridges"), (190, [(380, "Total:"), (460, "63.00")])))
+    second.number = 2
+    names = [i.description for i in heuristics.parse([first, second], "x.pdf").items]
+    assert names == ["Copper wire, long and galvanized, for kitchens", "Oak chair, long and painted, for gardens", "Hex bolt, long and galvanized, for bridges"]
+
+
 def test_oe_is_read_as_one_letter():
     class Engine:
         def text_rec(self, crops, return_word_box):

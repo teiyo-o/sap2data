@@ -1,5 +1,6 @@
 import re
 from itertools import permutations
+from statistics import median
 from .. import labels
 from ..labels import fold
 from ..schemas import TOLERANCE, LineItem
@@ -219,7 +220,8 @@ class Table:
         elif last:
             cut = next((n for n, s in enumerate(spaces) if s > 1.7 * waiting[0][0].height), len(waiting)) or self._furtherDown(waiting, spaces, last, end)
         else:  # the top of a page: text that starts closer than a line above the amounts belongs to them
-            cut = 0 if following and spaces[-1] < waiting[-1][0].height else len(waiting)
+            close = 0.8 * median(self.steps) if self.steps else waiting[-1][0].height  # on a scan, a text looks higher than its line is
+            cut = 0 if following and spaces[-1] < close else len(waiting)
         if last and following:
             self.steps += spaces[:cut]
         for n, (row, texts) in enumerate(waiting):
