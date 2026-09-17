@@ -84,9 +84,9 @@ for _word_, _idea in KNOWN.items():
     if len(_word_) > 6:
         for _n in range(1, len(_word_)):
             SHORTENED.setdefault(_word_[:_n] + _word_[_n + 1:], (_idea,))
-        for _two, _one in (("rn", "m"), ("m", "rn")):
-            if _two in _word_:
-                SHORTENED.setdefault(_word_.replace(_two, _one), (_idea,))
+    for _two, _one in (("rn", "m"), ("m", "rn")) if len(_word_) > 5 else ():
+        if _two in _word_:
+            SHORTENED.setdefault(_word_.replace(_two, _one), (_idea,))
 
 
 @lru_cache(4096)
