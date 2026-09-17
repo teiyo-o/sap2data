@@ -179,11 +179,11 @@ def withLineNumber(columns, rows, before=()):
             continue
         end = columns[n + 1].x0 if n + 1 < len(columns) else float("inf")
         below = [[c for c in row.cells if column.x0 < c.x1 and (c.x0 < min(column.x1, end) or c.x1 <= end)] for row in rows]
-        below = [cells for cells in below if len(cells) > 1 and re.fullmatch(r"\d{1,4}", cells[0].text)]
+        below = [cells for cells in below if len(cells) > 1 and re.fullmatch(r"\d{1,4}(?:\.\d{1,3})?", cells[0].text)]
         if not below or any(c.name == "item_no" for c in columns if c is not column):
             continue
-        numbers = [int(cells[0].text) for cells in below]
-        if not isCount(numbers) and not (goes_on and all(a < b for a, b in zip(numbers, numbers[1:]))):
+        numbers = [tuple(map(int, cells[0].text.split("."))) for cells in below]
+        if not countsUp(numbers) and not (goes_on and all(a < b for a, b in zip(numbers, numbers[1:]))):
             continue
         right, left = max(cells[0].x1 for cells in below), min(cells[1].x0 for cells in below)
         if right >= left:
@@ -314,3 +314,12 @@ def isCount(numbers):
     """Are these the numbers of lines, 1, 2, 3 or 10, 20, 30? "156 797" and "632 737" begin with something else."""
     steps = {b - a for a, b in zip(numbers, numbers[1:])}
     return numbers[0] in (1, 10) if not steps else len(steps) == 1 and 0 < min(steps) <= 100 and numbers[0] in (1, *steps)
+
+def countsUp(numbers):
+    """The same for (1,), (2,), (3,) and also for (1, 1), (1, 2), (2, 1), which are printed as 1.1, 1.2, 2.1."""
+    if all(len(n) == 1 for n in numbers):
+        return isCount([n[0] for n in numbers])
+    groups = {}
+    for number in numbers:
+        groups.setdefault(number[0], []).append(number[-1])
+    return all(len(n) == 2 for n in numbers) and numbers == sorted(numbers) and isCount([*groups]) and all(map(isCount, groups.values()))

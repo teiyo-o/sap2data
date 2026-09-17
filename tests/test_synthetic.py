@@ -550,7 +550,7 @@ def test_an_item_without_a_name_is_not_certain():
     assert document.metadata.audit_status == "INCOMPLETE" and any("no name was found" in n for n in document.metadata.confidence_notes)
 
 
-@pytest.mark.parametrize("heading, numbers, names", [("NO. INVOICE NUMBER", ("1", "2"), ["item_no", "reference", "line_total"]), ("N° Désignation", ("10", "20"), ["item_no", "description", "line_total"]), ("NO. ITEM", ("1", "2"), ["item_no", None, "line_total"]),
+@pytest.mark.parametrize("heading, numbers, names", [("No. Item code", ("1.1", "1.2"), ["item_no", "material", "line_total"]), ("NO. INVOICE NUMBER", ("1", "2"), ["item_no", "reference", "line_total"]), ("N° Désignation", ("10", "20"), ["item_no", "description", "line_total"]), ("NO. ITEM", ("1", "2"), ["item_no", None, "line_total"]),
                                                     ("NO. INVOICE NUMBER", ("7", "3"), ["reference", "line_total"]), ("INVOICE NUMBER", ("1", "2"), ["reference", "line_total"])])
 def test_one_heading_above_the_line_number_and_its_neighbour(heading, numbers, names):
     columns = [heuristics.Column(names[-2] or "item_no", 40, 150, heading), heuristics.Column("line_total", 300, 350, "Amount")]
@@ -746,6 +746,23 @@ def test_a_name_that_goes_on_after_a_page_break(height):
     second.number = 2
     names = [i.description for i in heuristics.parse([first, second], "x.pdf").items]
     assert names == ["Copper wire, long and galvanized, for kitchens", "Oak chair, long and painted, for gardens", "Hex bolt, long and galvanized, for bridges"]
+
+
+def test_text_at_the_top_of_a_page_without_another_item():
+    """The last line of a name, and then the totals: there is no item that follows."""
+    head = (100, [(40, "Item code"), (120, "Description"), (300, "Quantity"), (380, "Unit price"), (460, "Amount")])
+    first = OnePage((0, [(40, "Harrow & Pike"), (400, "Invoice #36258")]), (30, [(40, "Date: 2026-03-14")]), (45, [(40, "Currency: USD")]), head,
+                    (120, [(40, "A13541"), (120, "Copper wire, long"), (300, "2"), (380, "7.00"), (460, "14.00")]), (132, [(120, "and galvanized")]),
+                    (145, [(40, "A90825"), (120, "Oak chair, long"), (300, "3"), (380, "7.00"), (460, "21.00")]))
+    second = OnePage(head, (120, [(120, "and painted")]), (160, [(380, "Total:"), (460, "35.00")]))
+    second.number = 2
+    document = heuristics.parse([first, second], "x.pdf")
+    assert [i.description for i in document.items] == ["Copper wire, long and galvanized", "Oak chair, long and painted"]
+
+
+@pytest.mark.parametrize("numbers, right", [("1 2 3", True), ("10 20 30", True), ("1.1 1.2 1.3 2.1", True), ("1.10 1.20 2.10", True), ("1.1 2.1 3.1", True), ("1.2 1.1", False), ("156 797", False), ("1.1 3.7", False), ("1 1.1 2", False)])
+def test_numbers_of_lines_count_up(numbers, right):
+    assert heuristics.countsUp([tuple(map(int, n.split("."))) for n in numbers.split()]) is right
 
 
 def test_oe_is_read_as_one_letter():
