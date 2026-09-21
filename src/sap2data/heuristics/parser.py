@@ -122,6 +122,8 @@ def parse(pages, source):
         notes.append(f"{UNSURE}: a label for the vendor number is printed, but its value was not found")
     if kind == "INVOICE" and header["net_total"] is None and any((m := labels.amountLabel(t.strip(" .:"))) and m[0] == "net_total" and m[1] == 0 for r in (r for _, rows in blocks for r in rows) for t in [r.cells[0].text]):
         notes.append(f"{UNSURE}: a label for the net total is printed, but its value was not found")
+    if kind in ("INVOICE", "PURCHASE_ORDER") and header["gross_total"] is None and any((m := labels.amountLabel(re.sub(r"\d.*", "", c.text).strip(" .:/"))) and m[0] == "gross_total" for _, rows in blocks for r in rows if len(r.cells) < 4 and re.search(r"\d[.,]\d\d", r.text) for c in r.cells):
+        notes.append(f"{UNSURE}: a label for the gross total is printed, but its value was not found")  # the label can run into the amount
     tier = "OCR_HEURISTIC" if any(p.scanned for p in pages) else "VECTOR_HEURISTIC"
     if tier == "OCR_HEURISTIC":  # what OCR overlooked must not go unnoticed
         goods = {"item_no", "material"} if "description" not in names and items and all(i.description for i in items) else set()  # "Item" was the heading of the goods

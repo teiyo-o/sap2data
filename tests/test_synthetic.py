@@ -765,6 +765,15 @@ def test_numbers_of_lines_count_up(numbers, right):
     assert heuristics.countsUp([tuple(map(int, n.split("."))) for n in numbers.split()]) is right
 
 
+@pytest.mark.parametrize("total, status", [("Total including 20% VAT1 048.00", "INCOMPLETE"), ("Thank you", "VALID")])
+def test_a_gross_total_that_cannot_be_read(total, status):
+    """Its label runs into the amount. Then the net total alone proves too little."""
+    page = OnePage((0, [(40, "Harrow & Pike"), (400, "Invoice #36258")]), (30, [(40, "Date: 2026-03-14")]), (45, [(40, "Currency: USD")]), (110, [(40, "Item"), (250, "Quantity"), (350, "Rate"), (450, "Amount")]),
+                   (130, [(40, "Oak chair"), (250, "2"), (350, "10.00"), (450, "20.00")]), (160, [(350, "Net value of all items:"), (460, "20.00")]), (190, [(300, total)]))
+    document = heuristics.parse([page], "x.pdf")
+    assert document.net_total == 20 and document.gross_total is None and document.metadata.audit_status == status
+
+
 def test_oe_is_read_as_one_letter():
     class Engine:
         def text_rec(self, crops, return_word_box):
