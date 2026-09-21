@@ -190,6 +190,11 @@ def findLabelled(blocks, values, rankOf, check):
                         level = [r for r in rows[max(0, index - 1):index + 2] if r is not row and abs(r.top + r.bottom - row.top - row.bottom) < 1.3 * row.height]
                         middle = lambda c: median(w.mid for w in c.words)
                         beside = sorted((c for r in level for c in r.cells if c.x0 > cell.x1), key=lambda c: (round(abs(middle(c) - middle(cell)), 1), c.x0))[:1]
+                        after = [c for r in level for c in r.cells if beside and any(o is beside[0] for o in r.cells) and c.x0 > beside[0].x1][:1]
+                    else:
+                        after = row.cells[number + 2:number + 3]
+                    if after and not re.search(r"\d", beside[0].text) and labels.ideas(beside[0].text)[0] and labels.ideas(beside[0].text)[1] == 0 and rankOf(f"{label} {beside[0].text.strip(' :')}") is not None:
+                        beside = after  # "Your vendor", "no. with us:" and "4711": the label takes two cells
                     if beside and (more := [(name, value) for name, value in labelPairs(beside[0].text, values)[:1] if value and name and labels.ideas(name)[1] == 0]) and rankOf(f"{label} {more[0][0]}") is not None:
                         if (value := check(more[0][1], True)) is not None:  # "Your vendor no." and "with us 4711": the label goes on in the next cell
                             found.append(Found(value, rank, page, 1))

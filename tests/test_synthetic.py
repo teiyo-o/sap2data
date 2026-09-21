@@ -774,6 +774,21 @@ def test_a_gross_total_that_cannot_be_read(total, status):
     assert document.net_total == 20 and document.gross_total is None and document.metadata.audit_status == status
 
 
+def test_a_label_in_two_cells_on_two_lines():
+    """A crooked scan: "Your vendor" and "no. with us:" are one label. The number of the customer stands close above it."""
+    page = OnePage((0, [(40, "Harrow & Pike"), (300, "Customer")]), (6, [(345, "no.:"), (430, "99353")]), (13, [(300, "Your vendor")]), (18, [(360, "no. with us:"), (430, "516449")]), (31, [(300, "Currency:"), (430, "USD")]))
+    assert heuristics.parse([page], "x.pdf").vendor_id == "516449"
+
+
+def test_a_vendor_label_without_its_number_is_not_certain():
+    rows = ((0, [(40, "Harrow & Pike"), (400, "Invoice #36258")]), (30, [(40, "Date: 2026-03-14")]), (45, [(40, "Currency: USD")]), (60, [(40, "Your vendor")]), (110, [(40, "Item"), (250, "Quantity"), (350, "Rate"), (450, "Amount")]),
+            (130, [(40, "Oak chair"), (250, "2"), (350, "10.00"), (450, "20.00")]), (200, [(350, "Total:"), (450, "20.00")]))
+    page = OnePage(*rows)
+    page.scanned = True
+    document = heuristics.parse([page], "x.pdf")
+    assert document.vendor_id is None and document.metadata.audit_status == "INCOMPLETE" and any("vendor number" in n for n in document.metadata.confidence_notes)
+
+
 def test_oe_is_read_as_one_letter():
     class Engine:
         def text_rec(self, crops, return_word_box):

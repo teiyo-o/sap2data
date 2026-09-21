@@ -118,7 +118,7 @@ def parse(pages, source):
             header |= better
             notes.append("Totals with unknown labels were found by sum of items + tax = total")
     scanned = any(p.scanned for p in pages)
-    if header["vendor_id"] is None and any(len(t.split()) < 14 and ({"vendor", "number"} <= set(labels.ideas(t)[0]) or {"vendor", "account"} <= set(labels.ideas(t)[0]) or scanned and 2 < len(t.split()) < 8 and "vendor" in labels.ideas(t)[0]) for t in texts):
+    if header["vendor_id"] is None and any(len(t.split()) < 14 and ({"vendor", "number"} <= set(labels.ideas(t)[0]) or {"vendor", "account"} <= set(labels.ideas(t)[0]) or scanned and 1 < len(t.split()) < 8 and "vendor" in labels.ideas(t)[0] and (len(t.split()) > 2 or not labels.ideas(t)[1])) for t in texts):
         notes.append(f"{UNSURE}: a label for the vendor number is printed, but its value was not found")
     if kind == "INVOICE" and header["net_total"] is None and any((m := labels.amountLabel(t.strip(" .:"))) and m[0] == "net_total" and m[1] == 0 for r in (r for _, rows in blocks for r in rows) for t in [r.cells[0].text]):
         notes.append(f"{UNSURE}: a label for the net total is printed, but its value was not found")
