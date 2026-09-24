@@ -29,7 +29,7 @@ curl -L --create-dirs -o models/qwen2.5-1.5b-instruct-q4_k_m.gguf https://huggin
 | Tier | When | What |
 |---|---|---|
 | 1 `VECTOR_HEURISTIC` | always | Reads the text with its positions. Finds labels by meaning (English and French, also both at once, such as "Quantité / Quantity") and takes the value beside or below. Finds the table by its headings, or by quantity × price = total |
-| 2 `OCR_HEURISTIC` | a page has under 20 characters of text | Makes a picture of that page only, reads every line twice with OCR, and then the same as Tier 1 |
+| 2 `OCR_HEURISTIC` | a page has under 20 characters of text | Makes a picture of that page only, reads every line twice with OCR (also French accents), and then the same as Tier 1. A PDF that holds only a photo or a screenshot works, too |
 | 3 `TINY_LLM_FALLBACK` | the result is not `VALID` | A small language model says what the labels mean that the rules do not know. If there are none, it is not even loaded |
 
 Only labels are translated, never values: names, numbers and descriptions stay exactly as they are printed.
@@ -88,7 +88,8 @@ These things are never guessed. The field stays `null`, or a note says "Not cert
 - **A date such as 05/06/2026**, if neither another date nor the country tells which part is the month.
 - **An amount with only "$"**, if no tax (TPS, TVQ, HST, QST) and no address in Canada or the USA tells which dollar it is. A delivery to Canada proves nothing, because foreign shops deliver there too.
 - **An item without a name**, or a text that could belong to two items.
-- **A printed label** of the vendor number or the net total without a value that belongs to it.
+- **A printed label** of the vendor number, the net total or the gross total without a value that belongs to it.
+- **Two totals** that differ by less than 1.00, such as before and after rounding, if the labels do not tell which one counts.
 - **A column with an unknown heading** that could be the unit, the quantity or another field, and two quantities that both fit the price.
 - **A text on a scan** that OCR read in two different ways.
 - **Another language** than English or French.
@@ -116,7 +117,8 @@ python -m tools.json_to_sqlite output/ sap.db
 ## Tests and the blind test
 
 The rules were made with made-up documents only, with known answers: `tests/samples/` and `tests/generators/generate_synthetic.py` for usual layouts, and
-`tests/generators/generate_hard.py` for more than 100 difficult tricks, such as two-line headings, prices per 100, no headings, copies, rotated pages or misleading names. To make new ones:
+`tests/generators/generate_hard.py` for more than 100 difficult tricks, such as two-line headings, prices per 100, no headings, copies, rotated pages or misleading names.
+`tests/generators/generate_pictures.py` makes bills that are only a picture, with a table of taxes or with several discounts per line. To make new ones:
 
 ```bash
 mkdir -p hard && docker run --rm --user "$(id -u)" -v "$PWD/hard:/out" --entrypoint python sap2data -m tests.generators.generate_hard /out --first 1 --count 50 --mix 4
@@ -132,22 +134,27 @@ docker run --rm --memory 2g -v "$PWD/models:/app/models:ro" -v "$PWD/tests/pdfs:
 The first time that new made-up PDFs were read (rules only): of 3,840 digital ones with 2 to 5 tricks each, 3,825 were exactly right, 12 were not `VALID`, 2 were `VALID` with
 a wrong text, and 1 had a mistake in its own answers. Of 120 scans with 2 tricks each, 95 were right, 21 were not `VALID`, and 4 were `VALID` with something wrong or missing.
 Of 1,920 later ones with 3 or 4 tricks each, also from small shops, 1,916 were right, 2 were not `VALID`, and 2 were `VALID` with a wrong text.
+Of 3,600 more with 4 tricks each, 3,588 were right, 8 were not `VALID`, 3 were `VALID` with something wrong or missing, and 1 could not be read.
+With today's OCR model, four times 200 new scans (half French, half English; clean, crooked, faded, blurred or photographed): 690 of 800 were right, 105 were not `VALID`, and 5 were `VALID`
+with something wrong or missing (2, 2, 1 and 0 in the four batches, because the causes were fixed after each). Of 120 new bills that are only a picture, 110 were right and 10 were not `VALID`.
 The causes of the wrong ones are fixed, but the next new PDFs can bring others, and so can real documents.
 
 `eval_holdout` prints totals only, no names. If you fix a rule because of a file in `tests/pdfs/`, that file is no longer a blind test. This has happened to the first 62 files: they were opened to find
 out what goes wrong, so an honest score needs new ones.
 
-Peak memory, measured by `tests/test_memory.py`: 70 MB for digital PDFs, 375 MB for scans, 1,350 MB with the language model.
+Peak memory, measured by `tests/test_memory.py`: 73 MB for digital PDFs, 388 MB for scans, 1,340 MB with the language model.
 
 ## Limits
 
 - Other kinds of documents, such as delivery notes, credit memos, pay slips or time sheets, come out as `UNKNOWN` and are never `VALID`.
-- Scans are read less well than digital PDFs. OCR is made for English: accents, spaces, "O" and "0", or a lone digit are sometimes lost. What is visibly missing
+- Scans are read less well than digital PDFs, above all blurred ones: spaces, "O" and "0", "œ", or a lone digit are sometimes lost. What is visibly missing
   or unsure gives `INCOMPLETE` with a note "Not readable on the scan".
+- The input is always a PDF. A picture file (JPG, PNG) must be put into one first.
 - A stock list on a scan is always `INCOMPLETE`, because it has no total that could prove the numbers.
 - Languages: English and French, with the words used in Canada, too. Documents in other languages are never `VALID`.
 
 ## Licenses
 
+The model that reads letters on scans, `src/sap2data/ocr_model/PP-OCRv6_small_rec.onnx`, is [PP-OCRv6 small](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx) of PaddlePaddle (Apache-2.0).
 The packages have permissive licenses (MIT, BSD, Apache-2.0, Pillow's own). PyMuPDF is not used. One thing for a strict company
 list: the OpenCV package, which RapidOCR needs, contains FFmpeg libraries under the LGPL.
