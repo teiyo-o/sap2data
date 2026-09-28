@@ -70,13 +70,28 @@ def readPicture(path):
     """The same as readScan() for a photo or a screenshot, JPG or PNG."""
     import cv2
 
-    original = _openPicture(path)
+    original = _onlyText(_openPicture(path))
     long = max(original.shape[:2])
     size = min(MAX_PIXELS / long, 3.0)  # a small picture is made larger, but not more than this
     image = cv2.resize(original, None, fx=size, fy=size, interpolation=cv2.INTER_AREA if size < 1 else cv2.INTER_CUBIC) if size != 1 else original
     closer = lambda x0, y0, x1, y1: original[int(y0 / size):int(y1 / size) + 1, int(x0 / size):int(x1 / size) + 1]
     found, doubts = _ocrWords(image, closer if 1 / size > CLOSER else None)
     return _asRows(found, doubts, 0, 842 / max(image.shape[:2]))  # as if it were a page of the size A4
+
+def _onlyText(image):
+    """Without the table around the paper, so that the text gets more pixels. The whole picture if there is little to cut off."""
+    import cv2
+    import numpy as np
+
+    high, wide = image.shape[:2]
+    shrink = min(1.0, FIND_PIXELS / max(high, wide))
+    boxes = _findLines(_ocrEngine(), cv2.resize(image, None, fx=shrink, fy=shrink, interpolation=cv2.INTER_AREA) if shrink < 1 else image)
+    if len(boxes) < 5:
+        return image
+    points = boxes.reshape(-1, 2) / shrink
+    room = 0.03 * max(high, wide)
+    (x0, y0), (x1, y1) = np.maximum(points.min(axis=0) - room, 0).astype(int), np.minimum(points.max(axis=0) + room, (wide, high)).astype(int)
+    return image[y0:y1, x0:x1].copy() if max(y1 - y0, x1 - x0) < 0.95 * max(high, wide) else image
 
 def _openPicture(path):
     """The pixels of a JPG or PNG as blue, green, red, the right way up and on white."""
