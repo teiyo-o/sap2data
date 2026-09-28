@@ -227,6 +227,40 @@ def make_picture(target, form, seed, width=1000):
     return right
 
 
+def make_photo(pdf, target, seed, long=4032):
+    """Take a made-up photo of the first page of a PDF: paper on a table, a little crooked, with a shadow and the noise of a camera.
+
+    target: a .jpg or .png file. long: the long side of the photo in pixels, 4032 for a usual phone.
+    """
+    import cv2
+    import numpy as np
+
+    r, noise = random.Random(f"photo {seed}"), np.random.default_rng(seed)
+    wide, high = round(long * 0.75), long
+    with pypdfium2.PdfDocument(pdf) as document:
+        page = document[0]
+        share = r.uniform(0.75, 0.95)  # how much of the photo the paper fills
+        paper = page.render(scale=share * min(wide / page.get_width(), high / page.get_height())).to_numpy()[:, :, :3].astype(np.float32)
+    h, w = paper.shape[:2]
+    left, top = (wide - w) * r.uniform(0.3, 0.7), (high - h) * r.uniform(0.3, 0.7)
+    turn, lean = np.deg2rad(r.uniform(-3, 3)), lambda: r.uniform(-0.015, 0.015) * w  # no phone is held exactly above the paper
+    corners = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
+    middle = corners - (w / 2, h / 2)
+    placed = np.stack([middle[:, 0] * np.cos(turn) - middle[:, 1] * np.sin(turn), middle[:, 0] * np.sin(turn) + middle[:, 1] * np.cos(turn)], axis=1)
+    placed = np.float32([(x + left + w / 2 + lean(), y + top + h / 2 + lean()) for x, y in placed])
+    table = np.zeros((high, wide, 3), np.float32) + r.choice([(60, 85, 120), (70, 70, 75), (150, 160, 170), (35, 40, 45)])
+    table += cv2.GaussianBlur(noise.normal(0, 60, (high, 1, 1)).astype(np.float32), (1, 31), 0).reshape(high, 1, 1)  # the grain of wood
+    photo = cv2.warpPerspective(paper, cv2.getPerspectiveTransform(corners, placed), (wide, high), dst=table, flags=cv2.INTER_AREA, borderMode=cv2.BORDER_TRANSPARENT)
+    across, down = np.meshgrid(np.linspace(0, 1, wide, dtype=np.float32), np.linspace(0, 1, high, dtype=np.float32))
+    slope, dark = r.uniform(-1, 1), r.uniform(0.0, 0.4)
+    photo *= (0.97 - dark * np.clip(across * slope + down * (1 - abs(slope)) + 0.2, 0, 1))[:, :, None]
+    photo = cv2.GaussianBlur(photo, (0, 0), long / 4032 * r.uniform(0.6, 1.4)) + noise.normal(0, 4, photo.shape).astype(np.float32)
+    picture, exif = Image.fromarray(photo.clip(0, 255).astype(np.uint8)[:, :, ::-1]), Image.Exif()
+    if r.random() < 0.5:  # the phone was held on its side, and only notes it
+        picture, exif[0x0112] = picture.transpose(Image.Transpose.ROTATE_90), 6
+    picture.save(target, **({"quality": 85} if str(target).lower().endswith("g") and not str(target).lower().endswith(".png") else {}), exif=exif)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("folder", type=Path)

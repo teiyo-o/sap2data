@@ -169,11 +169,13 @@ def _ocrWords(image, closer=None):
 
     engine = _ocrEngine()
     image, turns = _evenLight(image), 0
-    for _ in range(2):
+    for last in (False, False, True):  # a page that lies on its right side is turned twice
         boxes = _findLines(engine, image)
         if not len(boxes):
             return [], []
         crops = engine.get_crop_img_list(image, boxes)
+        if last:
+            break
         # A page that was scanned on its side or upside down is turned, and then read again
         if sum(b[3][1] - b[0][1] > 1.5 * (b[1][0] - b[0][0]) for b in boxes) * 2 > len(boxes):
             image, turns = np.ascontiguousarray(np.rot90(image)), turns + 1
