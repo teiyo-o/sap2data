@@ -3,7 +3,7 @@ import re
 import warnings
 from math import hypot
 from pathlib import Path
-from .layout import Cell, Row, SIGNS, WIDE, Word, compare, doubted, findGaps, groupRows, placeWords, wordsFromOcr
+from .layout import CAN_CHANGE, Cell, Row, SIGNS, WIDE, Word, compare, doubted, findGaps, groupRows, isConfirmed, placeWords, wordsFromOcr
 
 DPI = 250
 
@@ -11,13 +11,17 @@ MAX_PIXELS = 2950  # the long side of an A4 page at 250 DPI. Larger pages get a 
 
 FIND_PIXELS = 1280  # the long side of the copy on which lines of text are looked for
 
-SAME = str.maketrans("×：（）", "x:()")  # it cannot tell these apart
+SAME = str.maketrans("×：（）一", "x:()-")  # it cannot tell these apart
 
 LOW_CONFIDENCE, MIN_CONFIDENCE = 0.8, 0.5
 
 SURE_LETTER = 0.8  # below this, a letter counts as not certain
 
 UNEVEN = 0.85  # the paper is this much darker in one place than in another
+
+MAX_PICTURE = 100_000_000  # pixels. Larger pictures would need too much memory
+
+CLOSER = 1.15  # look again at the original if it has this many times more pixels in a row
 
 READER = Path(__file__).resolve().parent / "ocr_model"  # reads French accents. The one in the OCR package does not
 
@@ -30,22 +34,77 @@ def readScan(path, index):
     document = pypdfium2.PdfDocument(path)
     try:
         page = document[index]
-        zoom = min(DPI / 72, MAX_PIXELS / max(page.get_size()))
-        bitmap = page.render(scale=zoom)
-        image = bitmap.to_numpy()[:, :, :3].copy()  # blue, green, red
-        bitmap.close()
+        wide, high = page.get_size()
+        zoom = min(DPI / 72, MAX_PIXELS / max(wide, high))
+        # How many pixels a point has in the scan itself, if one picture fills the page
+        sizes = [(o.get_px_size(), o.get_bounds()) for o in page.get_objects(filter=[pypdfium2.raw.FPDF_PAGEOBJ_IMAGE], max_depth=2)]
+        full = max([max(size) / max(c - a, d - b) for size, (a, b, c, d) in sizes if (c - a) * (d - b) > 0.5 * wide * high], default=0)
+
+        def show(scale, crop=(0, 0, 0, 0)):
+            bitmap = page.render(scale=scale, crop=crop)
+            picture = bitmap.to_numpy()[:, :, :3].copy()  # blue, green, red
+            bitmap.close()
+            return picture
+
+        image = show(zoom)
+        more = min(full / zoom, 2.0)
+
+        def closer(x0, y0, x1, y1):
+            """This part of the page from the original pixels."""
+            return show(zoom * more, (x0 / zoom, max(0, high - y1 / zoom), max(0, wide - x1 / zoom), y0 / zoom))
+
+        turned = page.get_rotation() % 360
+        found, doubts = _ocrWords(image, closer if more > CLOSER and not turned else None)
         page.close()
-        del bitmap, page
+        del page
     finally:
         document.close()
-    found, doubts = _ocrWords(image)
-    del image
+    return _asRows(found, doubts, index, 1 / zoom)
+
+def isPicture(path):
+    """Is this file a JPG or a PNG? Its first bytes tell, whatever its name is."""
+    with open(path, "rb") as file:
+        return file.read(8).startswith((b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n"))
+
+def readPicture(path):
+    """The same as readScan() for a photo or a screenshot, JPG or PNG."""
+    import cv2
+
+    original = _openPicture(path)
+    long = max(original.shape[:2])
+    size = min(MAX_PIXELS / long, 3.0)  # a small picture is made larger, but not more than this
+    image = cv2.resize(original, None, fx=size, fy=size, interpolation=cv2.INTER_AREA if size < 1 else cv2.INTER_CUBIC) if size != 1 else original
+    closer = lambda x0, y0, x1, y1: original[int(y0 / size):int(y1 / size) + 1, int(x0 / size):int(x1 / size) + 1]
+    found, doubts = _ocrWords(image, closer if 1 / size > CLOSER else None)
+    return _asRows(found, doubts, 0, 842 / max(image.shape[:2]))  # as if it were a page of the size A4
+
+def _openPicture(path):
+    """The pixels of a JPG or PNG as blue, green, red, the right way up and on white."""
+    import numpy as np
+    from PIL import Image, ImageOps
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with Image.open(path, formats=("JPEG", "PNG", "MPO")) as picture:
+            if picture.width * picture.height > MAX_PICTURE:
+                raise ValueError("too many pixels")
+            picture.draft("RGB", (MAX_PIXELS, MAX_PIXELS))  # a very large JPG is opened in half its size
+            picture = ImageOps.exif_transpose(picture)  # a phone only notes how it was held
+            if picture.mode.startswith("I"):  # 16 bits per pixel
+                picture = Image.fromarray((np.asarray(picture).astype(np.float32) / 257).clip(0, 255).astype(np.uint8))
+            if picture.mode in ("LA", "PA", "RGBA") or "transparency" in picture.info:
+                picture = picture.convert("RGBA")
+                picture = Image.alpha_composite(Image.new("RGBA", picture.size, "white"), picture)
+            return np.ascontiguousarray(np.asarray(picture.convert("RGB"))[:, :, ::-1])
+
+def _asRows(found, doubts, index, scale):
+    """(rows, notes, doubts) of what was read. scale: points per pixel."""
     gc.collect()
     unsure = sum(score < LOW_CONFIDENCE for _, _, score in found)
     notes = [f"Page {index + 1}: {unsure} texts were hard to read"] if unsure else []
     if not found:
         notes.append(f"Page {index + 1}: no text was found")
-    return readSigns(groupRows(wordsFromOcr([f[:2] for f in found], 1 / zoom), tolerance=0.35, gap=0.85)), notes, doubts
+    return readSigns(groupRows(wordsFromOcr([f[:2] for f in found], scale), tolerance=0.35, gap=0.85)), notes, doubts
 
 def readSigns(rows):
     """Beside an amount, a lone "E" is a "€" and a lone "f" is a "£". An "S" is a "$" if a "$" is printed elsewhere, or if most amounts have one."""
@@ -73,16 +132,43 @@ def release():
     _engine = None
     gc.collect()
 
-def _ocrWords(image):
+def _closerLooks(crop, a, b):
+    """Three different pictures of one word: clearer, wider and narrower. a, b: where it begins and ends, as shares of the line."""
+    import cv2
+
+    high, wide = crop.shape[:2]
+    part = crop[:, max(0, int((a * wide - 0.1 * high))):int(b * wide + 0.1 * high) + 1]
+    soft = cv2.GaussianBlur(part, (0, 0), 0.06 * high)
+    clear = cv2.copyMakeBorder(cv2.addWeighted(part, 2.0, soft, -1.0, 0), *[max(2, high // 10)] * 4, cv2.BORDER_REPLICATE)
+    return [clear, *(cv2.resize(part, None, fx=x, fy=1.0, interpolation=cv2.INTER_CUBIC) for x in (1.2, 0.85))]
+
+def _fromOriginal(engine, box, closer, turns, shape):
+    """The picture of a line, cut out of the original with all its pixels. turns: how often the page was turned by 90 degrees."""
+    import numpy as np
+
+    corners = box.copy()
+    high, wide = shape[:2]  # of the page after turning
+    for _ in range(turns):  # back to where it was: np.rot90 moved the point (x, y) to (y, width - 1 - x)
+        corners = np.stack([high - 1 - corners[:, 1], corners[:, 0]], axis=1)
+        high, wide = wide, high
+    (x0, y0), (x1, y1) = np.maximum(corners.min(axis=0) - 4, 0), np.minimum(corners.max(axis=0) + 4, (wide, high))
+    part = closer(float(x0), float(y0), float(x1), float(y1))
+    if min(part.shape[:2]) < 8:
+        return None
+    size = np.array([part.shape[1] / (x1 - x0), part.shape[0] / (y1 - y0)])
+    return engine.get_crop_img_list(np.ascontiguousarray(part), [((corners - (x0, y0)) * size).astype(np.float32)])[0]
+
+def _ocrWords(image, closer=None):
     """[(four corners, word, confidence)] of a picture, and [(word, other reading)] of the words that are not certain.
 
     Lines are looked for on a smaller copy, which needs far less memory, and then read in full size.
+    closer: a function that cuts a part out of the original, if that has more pixels.
     """
     import cv2
     import numpy as np
 
     engine = _ocrEngine()
-    image = _evenLight(image)
+    image, turns = _evenLight(image), 0
     for _ in range(2):
         boxes = _findLines(engine, image)
         if not len(boxes):
@@ -90,11 +176,11 @@ def _ocrWords(image):
         crops = engine.get_crop_img_list(image, boxes)
         # A page that was scanned on its side or upside down is turned, and then read again
         if sum(b[3][1] - b[0][1] > 1.5 * (b[1][0] - b[0][0]) for b in boxes) * 2 > len(boxes):
-            image = np.ascontiguousarray(np.rot90(image))
+            image, turns = np.ascontiguousarray(np.rot90(image)), turns + 1
             continue
         widest = sorted(crops, key=lambda c: -c.shape[1])[:15]
         if sum(label == "180" for label, _ in engine.text_cls([c.copy() for c in widest])[1]) * 2 > len(widest):
-            image = np.ascontiguousarray(np.rot90(image, 2))
+            image, turns = np.ascontiguousarray(np.rot90(image, 2)), turns + 2
             continue
         break
     boxes, cuts = _cutAtLines(image, boxes)
@@ -115,7 +201,7 @@ def _ocrWords(image):
         if not text or score < MIN_CONFIDENCE:
             continue
         gaps = findGaps(crop) if len(text) > 2 else []
-        lines.append((box, text, score, sure, gaps, len(pieces) if gaps else len(single)))
+        lines.append((box, crop, text, score, sure, gaps, len(pieces) if gaps else len(single)))
         if not gaps:  # nothing to read word by word, so the second reading gets a slightly different picture
             single.append(cv2.copyMakeBorder(cv2.GaussianBlur(crop, (3, 3), 0), *[max(2, crop.shape[0] // 10)] * 4, cv2.BORDER_REPLICATE))
         edges = [0, *(x for gap in gaps for x in gap), 1]
@@ -123,11 +209,16 @@ def _ocrWords(image):
             pad = 0.1 * crop.shape[0]
             pieces.append(crop[:, max(0, int(a * crop.shape[1] - pad)):int(b * crop.shape[1] + pad)])
     read, again = _read(engine, pieces), _read(engine, single)
-    for box, text, score, sure, gaps, first in lines:
+    whole = " ".join(line[2] for line in lines)
+    accents = bool(re.search(r"[à-öù-üœ]", whole, re.I) or re.search(r"\b(?:factur|command|montant|prix|quantit|adresse|livraison)", whole, re.I))
+    for box, crop, text, score, sure, gaps, first in lines:
         shape = np.linalg.norm(box[3] - box[0]) / max(1.0, np.linalg.norm(box[1] - box[0]))
         parts = read[first:first + len(gaps) + 1] if gaps else [again[first]]
         placed = placeWords(text, [p[0] for p in parts] if gaps else [], gaps, shape)
-        doubts += doubted([p[0] for p in placed], (text, sure), ("".join(p[0] for p in parts), "".join(p[2] for p in parts)))
+        for word, other in doubted([p[0] for p in placed], (text, sure), ("".join(p[0] for p in parts), "".join(p[2] for p in parts))):
+            large = _fromOriginal(engine, box, closer, turns, image.shape) if closer else None
+            if not all(isConfirmed(word, other, [r[::2] for r in _read(engine, _closerLooks(crop if large is None else large, a, b))], accents) for w, a, b in placed if w == word):
+                doubts.append((word, other))
         for part, a, b in placed:
             top, bottom = box[1] - box[0], box[2] - box[3]
             words.append(([box[0] + a * top, box[0] + b * top, box[3] + b * bottom, box[3] + a * bottom], part, score))

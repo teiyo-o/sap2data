@@ -13,7 +13,7 @@ MAX_WAITING = 100  # documents that are kept until the language model is loaded
 
 
 class ParseError(Exception):
-    """The file cannot be read as a PDF."""
+    """The file cannot be read as a PDF or a picture."""
 
 
 @dataclass
@@ -27,15 +27,23 @@ class Page:
 
 
 def readPages(path):
-    """Yield the text of one page at a time. No page or picture stays in memory."""
+    """Yield the text of one page at a time. No page or picture stays in memory. A photo or a screenshot, JPG or PNG, is one page."""
     path = Path(path)
     if not path.is_file():
         raise ParseError(f"File not found: {path}")
+    if ocr.isPicture(path):
+        llm_fallback.unload()  # never together with the OCR engine
+        try:
+            rows, notes, doubts = ocr.readPicture(path)
+        except Exception as e:
+            raise ParseError(f"{path.name} is too large: more than {ocr.MAX_PICTURE // 10**6} million pixels" if "pixels" in str(e) else f"{path.name} is not a readable picture") from e
+        yield Page(1, True, rows, notes=notes, doubts=doubts)
+        return
     try:
         pdf = pdfplumber.open(path)
         count = len(pdf.pages)
     except Exception as e:
-        reason = "is password-protected" if "password" in (type(e).__name__ + repr(e)).lower() else "is not a readable PDF"
+        reason = "is password-protected" if "password" in (type(e).__name__ + repr(e)).lower() else "is not a readable PDF, JPG or PNG"
         raise ParseError(f"{path.name} {reason}") from None
     with pdf:
         for index in range(count):
@@ -62,7 +70,7 @@ def readPages(path):
 
 
 def parse_many(paths, use_llm=True):
-    """Yield (path, SapDocument or ParseError) for many PDFs. A file that holds several documents comes several times in a row.
+    """Yield (path, SapDocument or ParseError) for many PDFs and pictures. A file that holds several documents comes several times in a row.
 
     Documents that need the language model come last. It is loaded for the first question, and stays until the end or the next scan.
     """
@@ -106,7 +114,7 @@ def _improve(waiting):
 
 
 def parse_documents(path, use_llm=True):
-    """Read one PDF and return its documents, a list of SapDocument. For many PDFs use parse_many(), which loads the language model only once."""
+    """Read one PDF, JPG or PNG and return its documents, a list of SapDocument. For many files use parse_many(), which loads the language model only once."""
     results = [result for _, result in parse_many([path], use_llm)]
     if isinstance(results[0], ParseError):
         raise results[0]

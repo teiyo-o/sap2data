@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from math import atan2, cos, hypot, sin
@@ -7,6 +8,8 @@ from statistics import median
 SIGNS = {"€": "€", "£": "£", "$": "$", "E": "€", "e": "€", "C": "€", "c": "€", "∈": "€", "f": "£"}  # the OCR model does not know € and £ well
 
 WIDE = 0.65  # inside a number, only a gap this wide is a space, as a share of the height
+
+CAN_CHANGE = set("aceiouœæ'’.,")  # letters that can lose an accent, and signs that OCR mixes up without a doubt
 
 @dataclass(slots=True)
 class Word:
@@ -194,3 +197,19 @@ def doubted(words, first, second):
     found = dict(compare(words, first[0], second[0]))
     weak = dict(compare(words, second[1]))
     return list((dict(w for w in compare(words, first[1]) if w[0] in weak) | found).items())
+
+def isConfirmed(word, other, looks, accents):
+    """Do closer looks at a word that is in doubt show the same word again?
+
+    looks: [(text, the same text with "?" for uncertain letters)]. All of them must agree. They never replace a word, they only confirm it.
+    accents: is this text French? Then all looks can lose the same accent, and where that is possible, no letter may be uncertain.
+    """
+    bare = lambda text: _plain(text).replace("’", "'")
+    if not looks or any(bare(text) != bare(word) for text, _ in looks):
+        return False
+    if all("?" not in sure for _, sure in looks):
+        return True
+    a, b = _plain(word), _plain(other)
+    parts = [(a[i:j], b[k:l]) for kind, i, j, k, l in SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if kind != "equal"]
+    unclear = {unicodedata.normalize("NFKD", c)[0].lower() if accents else c for one, two in parts for c in one + two if c != "?"}
+    return any(one for one, _ in parts) and not (unclear & (CAN_CHANGE if accents else {".", ","}) or any(not c.isascii() for c in unclear))

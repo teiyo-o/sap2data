@@ -1,4 +1,4 @@
-"""sap-parse: read SAP documents in PDF, and print or save JSON or YAML."""
+"""sap-parse: read SAP documents in PDF, JPG or PNG, and print or save JSON or YAML."""
 import argparse
 import sys
 from itertools import groupby
@@ -8,21 +8,24 @@ from . import exporter
 from .router import ParseError, parse_many
 
 
-def find_pdfs(inputs):
-    """Every PDF of the given files and folders, in order."""
+KINDS = (".pdf", ".jpg", ".jpeg", ".png")
+
+
+def findFiles(inputs):
+    """Every PDF and picture of the given files and folders, in order."""
     for given in map(Path, inputs):
         if given.is_dir():
-            found = sorted(p for p in given.iterdir() if p.suffix.lower() == ".pdf" and p.is_file())
+            found = sorted(p for p in given.iterdir() if p.suffix.lower() in KINDS and p.is_file())
             if not found:
-                print(f"{given}: no PDF in this folder", file=sys.stderr)
+                print(f"{given}: no PDF, JPG or PNG in this folder", file=sys.stderr)
             yield from found
         else:
             yield given
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="sap-parse", description="Read SAP invoices, purchase orders, payment advices and stock lists in PDF, digital or scanned, and return JSON or YAML.")
-    parser.add_argument("inputs", nargs="+", metavar="PATH", help="PDF files, or folders with PDFs")
+    parser = argparse.ArgumentParser(prog="sap-parse", description="Read SAP invoices, purchase orders, payment advices and stock lists in PDF, digital or scanned, or as a photo (JPG, PNG), and return JSON or YAML.")
+    parser.add_argument("inputs", nargs="+", metavar="PATH", help="PDF, JPG or PNG files, or folders with them")
     parser.add_argument("-f", "--format", choices=exporter.FORMATS, default="json")
     parser.add_argument("-o", "--out", metavar="FOLDER", help="write one file per document there: NAME.json, or NAME_1.json, NAME_2.json for a PDF with several documents")
     parser.add_argument("--stdout", action="store_true", help="print the result (the default without --out)")
@@ -31,7 +34,7 @@ def main(argv=None):
 
     results, failed, names = {}, 0, {}
     single = len(args.inputs) == 1 and not Path(args.inputs[0]).is_dir()
-    paths = list(dict.fromkeys(find_pdfs(args.inputs)))
+    paths = list(dict.fromkeys(findFiles(args.inputs)))
     for path in paths:  # the same file name can come from two folders
         name, n = path.stem, 2
         while name in names.values():
