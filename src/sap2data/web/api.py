@@ -1,4 +1,4 @@
-"""Optional web service: POST a PDF to /parse and get JSON or YAML back. For UiPath, n8n and other tools.
+"""Optional web service: POST a PDF, JPG or PNG to /parse and get JSON or YAML back. For UiPath, n8n and other tools.
 
     uvicorn sap2data.web.api:app --host 127.0.0.1 --port 8000
 
@@ -30,7 +30,7 @@ def parse(file: UploadFile, format: Literal["json", "yaml"] = "json", llm: bool 
     if len(content) > MAX_BYTES:
         raise HTTPException(413, "The file is larger than 50 MB")
     with tempfile.TemporaryDirectory() as folder:
-        path = Path(folder) / "upload.pdf"
+        path = Path(folder) / "upload.pdf"  # a picture is known by its content, not by its name
         path.write_bytes(content)
         try:
             with one_at_a_time:

@@ -207,6 +207,8 @@ def isConfirmed(word, other, looks, accents):
     bare = lambda text: _plain(text).replace("’", "'")
     if not looks or any(bare(text) != bare(word) for text, _ in looks):
         return False
+    if " " not in word and any(c.isdigit() for c in word) and any(re.search(r"\d [^\W\d]{2}|[^\W\d]{2} \d", text) for text, _ in looks):
+        return False  # "26/08744foryou": the closer looks see the spaces that are lost here
     if all("?" not in sure for _, sure in looks):
         return True
     a, b = _plain(word), _plain(other)

@@ -1,4 +1,4 @@
-"""Reads SAP invoices, purchase orders, payment advices and stock lists in PDF, digital or scanned, in any layout."""
+"""Reads SAP invoices, purchase orders, payment advices and stock lists in PDF, digital or scanned, or as a photo, in any layout."""
 from .router import ParseError, parse_documents, parse_many, parse_pdf
 from .schemas import LineItem, Metadata, SapDocument
 

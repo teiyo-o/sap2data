@@ -10,7 +10,7 @@ import pytest
 
 from tools.json_to_sqlite import load
 from tests.generators.generate_hard import TRICKS, make_hard, mixture
-from tests.generators.generate_pictures import FORMS, make_picture
+from tests.generators.generate_pictures import FORMS, make_photo, make_picture
 from tests.generators.generate_synthetic import make
 from sap2data import ParseError, cli, exporter, heuristics, labels, llm_fallback, ocr, parse_documents, parse_pdf
 from sap2data.schemas import LineItem, SapDocument
@@ -835,6 +835,103 @@ def test_a_bill_that_is_only_a_picture(form, seed, width, tmp_path):
     document = parse_pdf(tmp_path / "picture.pdf", use_llm=False)
     check(document, want)
     assert (document.metadata.audit_status, document.other_charges) == (want["status"], want["other_charges"])
+
+
+def bill(folder):
+    """(a picture of a made-up bill, the right answers)"""
+    import pypdfium2
+    answers = make(folder / "bill.pdf", 30, lang="fr", kind="INVOICE", box="right", totals="all", rows=8, wrap=None)
+    with pypdfium2.PdfDocument(folder / "bill.pdf") as document:
+        return document[0].render(scale=150 / 72).to_pil().convert("RGB"), answers
+
+
+@pytest.mark.parametrize("form", ["png", "jpg", "turned by the phone", "on its left side", "on its right side", "on its head", "without a background", "16 bits"])
+def test_pictures_are_opened_directly(form, tmp_path):
+    import numpy as np
+    from PIL import Image
+    picture, want = bill(tmp_path)
+    exif, target = Image.Exif(), tmp_path / ("bill.png" if form != "jpg" else "bill.JPEG")
+    if form == "turned by the phone":
+        picture, exif[0x0112] = picture.rotate(90, expand=True), 6
+    elif form.startswith("on its"):
+        picture = picture.rotate({"left": 90, "right": 270, "head": 180}[form.split()[2]], expand=True)
+    elif form == "without a background":
+        ink = picture.convert("L").point(lambda v: 255 - v)
+        picture = Image.new("RGBA", picture.size, (0, 0, 0, 0))
+        picture.putalpha(ink)
+    elif form == "16 bits":
+        picture = Image.fromarray(np.asarray(picture.convert("L")).astype(np.uint16) * 257)
+    picture.save(target, "JPEG" if form in ("jpg", "turned by the phone") else "PNG", exif=exif)  # the name ".png" of a JPG does not matter
+    document = parse_pdf(target, use_llm=False)
+    check(document, want)
+    assert document.metadata.extraction_tier == "OCR_HEURISTIC" and document.metadata.source_file == target.name
+
+
+@pytest.mark.parametrize("seed,name", [(3, "photo.jpg"), (4, "photo.png")])
+def test_a_photo_of_paper_on_a_table(seed, name, tmp_path):
+    _, want = bill(tmp_path)
+    make_photo(tmp_path / "bill.pdf", tmp_path / name, seed)
+    check(parse_pdf(tmp_path / name, use_llm=False), want)
+
+
+def test_pictures_that_cannot_be_read(tmp_path, monkeypatch):
+    from PIL import Image
+    Image.effect_noise((900, 900), 80).convert("RGB").save(tmp_path / "whole.jpg")
+    (tmp_path / "half.jpg").write_bytes((tmp_path / "whole.jpg").read_bytes()[:20000])
+    with pytest.raises(ParseError, match="half.jpg is not a readable picture"):
+        parse_pdf(tmp_path / "half.jpg")
+    (tmp_path / "text.png").write_text("no picture at all")
+    with pytest.raises(ParseError, match="not a readable PDF, JPG or PNG"):
+        parse_pdf(tmp_path / "text.png")
+    monkeypatch.setattr(ocr, "MAX_PICTURE", 500_000)
+    with pytest.raises(ParseError, match="too large"):
+        parse_pdf(tmp_path / "whole.jpg")
+
+
+def test_an_empty_picture_is_incomplete(tmp_path):
+    from PIL import Image
+    Image.new("RGB", (400, 300), "white").save(tmp_path / "white.png")
+    document = parse_pdf(tmp_path / "white.png", use_llm=False)
+    assert document.metadata.audit_status == "INCOMPLETE" and not document.items
+
+
+def test_a_folder_with_pictures(tmp_path):
+    for name in ("b.PNG", "a.jpg", "c.pdf", "d.jpeg", "notes.txt"):
+        (tmp_path / name).write_bytes(b"")
+    assert [p.name for p in cli.findFiles([tmp_path])] == ["a.jpg", "b.PNG", "c.pdf", "d.jpeg"]
+
+
+@pytest.mark.parametrize("word, other, looks, accents, right", [
+    ("food", "f?od", [("food", "f?od")] * 3, False, True),
+    ("food", "f?od", [("food", "food"), ("food", "food"), ("fond", "fond")], False, False),  # one look sees something else
+    ("Boulon", "Bou?on", [("Boulon", "Bou?on")] * 3, True, True),
+    ("Téte", "T?te", [("Téte", "T?te")] * 3, True, False),  # "Tête": a lost accent looks the same three times
+    ("Boite", "Bo?te", [("Boite", "Bo?te")] * 3, True, False),
+    ("Câble", "C?ble", [("Câble", "Câble")] * 3, True, True),  # now every letter is certain
+    ("271.45", "271?45", [("271.45", "271?45")] * 3, False, False),  # a point or a comma
+    ("MX31471", "MX3?471", [("MX31471", "MX3?471")] * 3, False, True),
+    ("26/08744foryou", "26/08744?oryou", [("26/08744 for you", "26/08744 for you")] * 3, False, False),
+    ("Tete", "", [], False, False)])
+def test_a_closer_look_only_confirms(word, other, looks, accents, right):
+    assert ocr.isConfirmed(word, other, looks, accents) is right
+
+
+@pytest.mark.parametrize("turns", [0, 1, 2, 3])
+def test_a_closer_look_finds_the_place_in_the_original(turns):
+    """Also if the page was turned to read it, and if the original has twice as many pixels."""
+    import numpy as np
+
+    class Engine:
+        def get_crop_img_list(self, image, boxes):
+            (x0, y0), (x1, y1) = boxes[0].min(axis=0), boxes[0].max(axis=0)
+            return [image[round(y0):round(y1), round(x0):round(x1)]]
+    original = np.full((800, 1200, 3), 255, np.uint8)
+    original[200:240, 300:500] = 0
+    shown = np.rot90(original[::2, ::2], turns)
+    y, x = np.nonzero(shown[:, :, 0] == 0)
+    box = np.float32([[x.min(), y.min()], [x.max() + 1, y.min()], [x.max() + 1, y.max() + 1], [x.min(), y.max() + 1]])
+    part = ocr._fromOriginal(Engine(), box, lambda a, b, c, d: original[int(2 * b):int(2 * d), int(2 * a):int(2 * c)], turns, shown.shape)
+    assert part.mean() < 20 and sorted(part.shape[:2]) == pytest.approx([40, 200], abs=4)
 
 
 def test_discounts_count_only_if_every_line_adds_up():
