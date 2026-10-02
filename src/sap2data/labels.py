@@ -125,7 +125,14 @@ def _word(word):
         return (KNOWN[word[1:]],)
     if len(word) > 5 and word[-1] in "li" and word[:-1] in KNOWN:  # OCR: a "/" at the end, "referencel"
         return (KNOWN[word[:-1]],)
-    return SHORTENED.get(word)
+    if word in SHORTENED:
+        return SHORTENED[word]
+    if len(word) > 8:  # OCR: one letter too many, "foumnisseur"
+        for n in range(1, len(word)):
+            part = word[:n] + word[n + 1:]
+            if part in KNOWN or part in SHORTENED:
+                return (KNOWN[part],) if part in KNOWN else SHORTENED[part]
+    return None
 
 
 @lru_cache(4096)

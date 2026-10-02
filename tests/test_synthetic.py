@@ -789,6 +789,11 @@ def test_a_vendor_label_without_its_number_is_not_certain():
     assert document.vendor_id is None and document.metadata.audit_status == "INCOMPLETE" and any("vendor number" in n for n in document.metadata.confidence_notes)
 
 
+def test_a_long_label_with_a_letter_too_many():
+    assert labels.ideas("Compte foumnisseur:")[0] == labels.ideas("Compte fournisseur:")[0] and labels.ideas("Compte foumnisseur:")[1] == 0
+    assert labels.ideas("Fourchette:") == ([], 1)
+
+
 def scanned_bill(*totals, heads=((250, "Quantity"), (350, "Rate"), (450, "Amount")), item=((40, "Oak chair"), (250, "2"), (350, "10.00"), (450, "20.00"))):
     page = OnePage((0, [(40, "Harrow & Pike"), (400, "Invoice #36258")]), (30, [(40, "Date: 2026-03-14")]), (45, [(40, "Currency: USD")]), (110, [(40, "Item"), *heads]), (130, list(item)), *((160 + 15 * n, [(350, a), (460, b)]) for n, (a, b) in enumerate(totals)))
     page.scanned = True
