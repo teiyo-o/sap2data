@@ -789,6 +789,29 @@ def test_a_vendor_label_without_its_number_is_not_certain():
     assert document.vendor_id is None and document.metadata.audit_status == "INCOMPLETE" and any("vendor number" in n for n in document.metadata.confidence_notes)
 
 
+def test_an_item_with_the_word_net_in_its_name_is_no_total():
+    rows = rows_of([(40, "Filet net 50 cm"), (360, "297 x 0,00"), (530, "0,00 €")], [(40, "Total net"), (530, "10,00 €")], [(40, "Northbank"), (360, "Total net"), (530, "10,00 €")])
+    assert [heuristics.isTotal(r, heuristics.Values(["0,00", "10,00"])) for r in rows] == [False, True, True]
+
+
+def test_a_code_in_front_of_a_name_does_not_go_unnoticed():
+    """A code in a column of its own that came into the name, on a scan with a broken heading."""
+    row, = rows_of([(40, "1"), (70, "A96758"), (130, "Oak chair"), (300, "2"), (350, "10.00"), (450, "20.00")])
+    page = type("Page", (), {"rows": [row]})()
+    values = heuristics.Values(["10.00", "20.00"])
+    item = LineItem(item_no="1", description="A96758 Oak chair", quantity=2, unit_price=10, line_total=20)
+    assert heuristics.leftOut([item], [page], [], values) == ["description of item 1"]
+    assert heuristics.leftOut([item.model_copy(update={"material": "A96758", "description": "Oak chair"})], [page], [], values) == []
+
+
+def test_ceuvre_is_no_word():
+    class Engine:
+        def text_rec(self, crops, return_word_box):
+            return [("Main-d'ceuvre", 0.99, [None] * 4 + [[0.99] * 13])], 0
+    (text, _, sure), = ocr._read(Engine(), [None])
+    assert text == "Main-d'ceuvre" and sure == "Main-d'??uvre"
+
+
 def test_a_long_label_with_a_letter_too_many():
     assert labels.ideas("Compte foumnisseur:")[0] == labels.ideas("Compte fournisseur:")[0] and labels.ideas("Compte foumnisseur:")[1] == 0
     assert labels.ideas("Fourchette:") == ([], 1)

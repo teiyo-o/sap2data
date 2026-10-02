@@ -61,6 +61,8 @@ def meaning(parts):
 
 def isTotal(row, values):
     """Does this row print a net, tax or gross total, or the headings of them, or the total quantity or weight?"""
+    if any(re.fullmatch(r"\d[\d.,' ]*\s*[x×]\s*\d[\d.,' ]*\D{0,4}", c.text) for c in row.cells[1:-1]):
+        return False  # "Filet net 50 cm | 297 x 0,00 | 0,00" is an item
     for cell in row.cells if len(row.cells) <= 3 else []:
         found, unknown = labels.ideas(re.sub(r"[\d.,:' ]+$", "", cell.text))
         if set(found) & {"total", "amount", "gross"} and re.search(r"\b(?:rate|taux|cours|exchange|change)\b", fold(cell.text)) and set(re.findall(r"\b[A-Z]{3}\b", cell.text)) & CURRENCIES:

@@ -304,6 +304,8 @@ def _read(engine, crops):
         sure = "".join(c if p >= SURE_LETTER else "?" for c, p in zip(text, letters))
         for at in reversed([m.start() for m in re.finditer("œe", text)]):  # it reads "œ" as "œe", which is in no word
             text, sure = text[:at + 1] + text[at + 2:], sure[:at] + ("?" if "?" in sure[at:at + 2] else "œ") + sure[at + 2:]
+        for at in [m.start() for m in re.finditer("ceuvr", text, re.I)]:  # "œuvre". No word is written like this
+            sure = sure[:at] + "??" + sure[at + 2:]
         text, sure = (t.strip().translate(SAME) for t in (text, sure))
         result.append((text, float(score), sure))
     return result
