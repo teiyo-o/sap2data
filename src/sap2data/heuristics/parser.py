@@ -124,8 +124,14 @@ def parse(pages, source):
         notes.append(f"{UNSURE}: a label for the net total is printed, but its value was not found")
     if kind in ("INVOICE", "PURCHASE_ORDER") and header["gross_total"] is None and any((m := labels.amountLabel(re.sub(r"\d.*", "", c.text).strip(" .:/"))) and m[0] == "gross_total" for _, rows in blocks for r in rows if len(r.cells) < 4 and re.search(r"\d[.,]\d\d", r.text) for c in r.cells):
         notes.append(f"{UNSURE}: a label for the gross total is printed, but its value was not found")  # the label can run into the amount
+    elif scanned and kind == "INVOICE" and header["gross_total"] is None and header["net_total"] and any(
+            len(r.cells) < 4 and re.search(r"\d[.,]\d\d\b", r.cells[-1].text) and (values.number(r.cells[-1].text) or 0) > header["net_total"] + 1 for _, rows in blocks for r in rows):
+        notes.append(f"{UNSURE}: an amount larger than the net total is printed, and could be the gross total")
     tier = "OCR_HEURISTIC" if any(p.scanned for p in pages) else "VECTOR_HEURISTIC"
     if tier == "OCR_HEURISTIC":  # what OCR overlooked must not go unnoticed
+        for item in items:
+            if not re.search(r"\w", item.item_no or "x"):  # a faint "1" can look like a "-"
+                item.item_no = None
         goods = {"item_no", "material"} if "description" not in names and items and all(i.description for i in items) else set()  # "Item" was the heading of the goods
         goods = {name for name in goods if not any(getattr(i, name) for i in items)}
         gaps = [f"{name} of item {n}" for name in ("item_no", "material", "description") if name in names - goods for n, item in enumerate(items, 1) if not getattr(item, name) and not (name == "item_no" and n - 1 in withoutNumber(items))]

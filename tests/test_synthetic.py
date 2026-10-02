@@ -789,6 +789,33 @@ def test_a_vendor_label_without_its_number_is_not_certain():
     assert document.vendor_id is None and document.metadata.audit_status == "INCOMPLETE" and any("vendor number" in n for n in document.metadata.confidence_notes)
 
 
+def scanned_bill(*totals, heads=((250, "Quantity"), (350, "Rate"), (450, "Amount")), item=((40, "Oak chair"), (250, "2"), (350, "10.00"), (450, "20.00"))):
+    page = OnePage((0, [(40, "Harrow & Pike"), (400, "Invoice #36258")]), (30, [(40, "Date: 2026-03-14")]), (45, [(40, "Currency: USD")]), (110, [(40, "Item"), *heads]), (130, list(item)), *((160 + 15 * n, [(350, a), (460, b)]) for n, (a, b) in enumerate(totals)))
+    page.scanned = True
+    return heuristics.parse([page], "x.pdf")
+
+
+@pytest.mark.parametrize("label, gross", [("Amount to bepaid:", 23), ("Amount tobepaid:", 23), ("Amxxnt tq be:", None)])
+def test_a_larger_amount_below_the_net_total_does_not_go_unnoticed(label, gross):
+    document = scanned_bill(("Net total:", "20.00"), ("Tax 5 %:", "1.00"), ("PST 10 %:", "2.00"), (label, "23.00"))
+    assert document.gross_total == gross and (gross or document.metadata.audit_status != "VALID")
+
+
+def test_an_amount_that_could_be_the_price_does_not_go_unnoticed():
+    """OCR brought the headings of the price and of its base together."""
+    heads = ((250, "Quantity"), (350, "Xyzzy"), (450, "Amount"))
+    assert scanned_bill(("Total:", "20.00"), heads=heads, item=((40, "Oak chair"), (250, "200"), (350, "10.07"), (450, "20.00"))).metadata.audit_status == "INCOMPLETE"
+
+
+def test_a_dash_is_no_number_of_a_line():
+    head = (110, [(40, "Pos."), (90, "Description"), (250, "Quantity"), (350, "Rate"), (450, "Amount")])
+    page = OnePage((0, [(40, "Harrow & Pike"), (400, "Invoice #36258")]), (30, [(40, "Date: 2026-03-14")]), (45, [(40, "Currency: USD")]), head,
+                   (130, [(40, "-"), (90, "Oak chair"), (250, "2"), (350, "10.00"), (450, "20.00")]), (145, [(40, "2"), (90, "Oak table"), (250, "1"), (350, "10.00"), (450, "10.00")]), (180, [(350, "Total:"), (460, "30.00")]))
+    page.scanned = True
+    document = heuristics.parse([page], "x.pdf")
+    assert document.items[0].item_no is None and document.metadata.audit_status == "INCOMPLETE" and "item_no of item 1" in str(document.metadata.confidence_notes)
+
+
 def test_oe_is_read_as_one_letter():
     class Engine:
         def text_rec(self, crops, return_word_box):

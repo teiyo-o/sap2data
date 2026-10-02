@@ -91,6 +91,8 @@ def leftOut(items, pages, columns, values):
         if row is None:
             continue
         rows.remove(row)
+        if item.quantity is not None and item.unit_price is None and any(re.fullmatch(r"\D{0,4}\d[\d.,' ]*[.,]\d\d\D{0,4}", c.text) and not values.date(c.text) and values.number(c.text) not in (None, item.line_total, item.quantity) for c in row.cells):
+            found.append(f"unit_price of item {n}")  # an amount is printed there, but nothing tells what it is
         if item.material and sum(bool(squash(c.text)) and squash(c.text) in map(squash, item.material.split()) or len(c.words) > 1 and squash(c.text) in squash(item.material) for c in row.cells) > 1:
             found.append(f"material of item {n}")  # from two places
         own = [squash(v) for v in (item.item_no, item.material, item.description, item.unit, item.reference) if v]
