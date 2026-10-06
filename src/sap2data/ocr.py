@@ -239,6 +239,8 @@ def _ocrWords(image, closer=None):
         for part, a, b in placed:
             top, bottom = box[1] - box[0], box[2] - box[3]
             words.append(([box[0] + a * top, box[0] + b * top, box[3] + b * bottom, box[3] + a * bottom], part, score))
+    seen = {part.strip(".,:;()") for _, part, _ in words}
+    doubts += [(w, other) for w in seen if len(w) > 4 for at in re.finditer("m", w) if (other := w[:at.start()] + "rn" + w[at.end():]) in seen]  # "Fumiture" and "Furniture" on one page
     return words + [(cut, "|", 1.0) for cut in cuts], doubts  # groupRows() starts a new cell at every "|"
 
 def _inside(box, other):

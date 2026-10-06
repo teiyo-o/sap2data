@@ -812,6 +812,42 @@ def test_a_code_in_front_of_a_name_does_not_go_unnoticed():
     assert heuristics.leftOut([item.model_copy(update={"material": "A96758", "description": "Oak chair"})], [page], [], values) == []
 
 
+def test_a_number_behind_a_name_does_not_go_unnoticed():
+    """The number of pieces that were ordered stands in a column of its own, and came into the name."""
+    row, other = rows_of([(40, "1"), (130, "Oak chair"), (260, "259"), (300, "2"), (350, "10.00"), (450, "20.00")], [(40, "1"), (130, "Oak chair 259"), (300, "2"), (350, "10.00"), (450, "20.00")])
+    item = LineItem(item_no="1", description="Oak chair 259", quantity=2, unit_price=10, line_total=20)
+    for r, want in ((row, ["description of item 1"]), (other, [])):
+        assert heuristics.leftOut([item], [type("Page", (), {"rows": [r]})()], [], heuristics.Values(["10.00", "20.00"])) == want
+
+
+def test_codes_and_names_below_unknown_headings_are_not_certain():
+    heads = ((70, "Référence Description de l'article"), (250, "Xyzzy"), (350, "Plugh"), (450, "Quux"))
+    item = ((40, "1"), (70, "MX42583 Boulon M8"), (250, "2"), (350, "10.00"), (450, "20.00"))
+    page = OnePage((0, [(40, "Harrow & Pike"), (400, "Facture n° 36258")]), (30, [(40, "Date: 24/05/2026")]), (45, [(40, "Devise: EUR")]), (110, [(40, "N°"), *heads]), (130, list(item)), (160, [(350, "Montant à régler:"), (450, "20.00")]))
+    page.scanned = True
+    document = heuristics.parse([page], "x.pdf")
+    assert document.items[0].material == "MX42583" or document.metadata.audit_status == "INCOMPLETE"
+
+
+def test_two_spellings_of_one_word_on_a_page(monkeypatch):
+    """OCR read "Furniture" once as "Fumiture", with both of its readings."""
+    import numpy as np
+    texts = ["Furniture", "Fumiture", "Copper"]
+
+    class Engine:
+        def get_crop_img_list(self, image, boxes):
+            return [np.full((20, 100, 3), 255, np.uint8) for _ in boxes]
+
+        def text_cls(self, crops):
+            return None, [("0", 1.0)] * len(crops)
+    boxes = np.float32([[[50, y], [150, y], [150, y + 20], [50, y + 20]] for y in (50, 100, 150)])
+    monkeypatch.setattr(ocr, "_ocrEngine", lambda: Engine())
+    monkeypatch.setattr(ocr, "_findLines", lambda engine, image: boxes)
+    monkeypatch.setattr(ocr, "_findLone", lambda image, boxes: [])
+    monkeypatch.setattr(ocr, "_read", lambda engine, crops: [(t, 0.99, t) for t in texts[:len(crops)]])
+    assert ocr._ocrWords(np.full((300, 300, 3), 255, np.uint8))[1] == [("Fumiture", "Furniture")]
+
+
 def test_ceuvre_is_no_word():
     class Engine:
         def text_rec(self, crops, return_word_box):
