@@ -12,7 +12,7 @@ from tools.json_to_sqlite import load
 from tests.generators.generate_hard import TRICKS, make_hard, mixture
 from tests.generators.generate_pictures import FORMS, make_photo, make_picture
 from tests.generators.generate_synthetic import make
-from sap2data import ParseError, cli, exporter, heuristics, labels, llm_fallback, ocr, parse_documents, parse_pdf
+from sap2data import ParseError, cli, exporter, heuristics, labels, llm_fallback, ocr, parse_documents, parse_pdf, router
 from sap2data.schemas import LineItem, SapDocument
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -613,7 +613,7 @@ def test_overlooked_text_is_found_and_a_line_is_not():
     assert ocr._inside(np.array([[62, 205], [90, 205], [90, 220], [62, 220]]), found[0]) and not ocr._inside(seen[0], found[0])
 
 
-@pytest.mark.parametrize("heading, two", [("Material Description", True), ("No. Material Description", True), ("Article Désignation", True), ("Description", False), ("No. Description", False), ("Material", False), ("Quantity Description", False)])
+@pytest.mark.parametrize("heading, two", [("Material Description", True), ("No. Material Description", True), ("Article Désignation", True), ("Référence Description de l'article", True), ("Description", False), ("No. Description", False), ("Material", False), ("Quantity Description", False)])
 def test_headings_that_can_be_two(heading, two):
     assert heuristics.twoNames(heading) is two
 
@@ -824,7 +824,7 @@ def test_codes_and_names_below_unknown_headings_are_not_certain():
     heads = ((70, "Référence Description de l'article"), (250, "Xyzzy"), (350, "Plugh"), (450, "Quux"))
     item = ((40, "1"), (70, "MX42583 Boulon M8"), (250, "2"), (350, "10.00"), (450, "20.00"))
     page = OnePage((0, [(40, "Harrow & Pike"), (400, "Facture n° 36258")]), (30, [(40, "Date: 24/05/2026")]), (45, [(40, "Devise: EUR")]), (110, [(40, "N°"), *heads]), (130, list(item)), (160, [(350, "Montant à régler:"), (450, "20.00")]))
-    page.scanned = True
+    page = router.Page(1, True, page.rows)
     document = heuristics.parse([page], "x.pdf")
     assert document.items[0].material == "MX42583" or document.metadata.audit_status == "INCOMPLETE"
 

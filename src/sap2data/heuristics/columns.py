@@ -195,8 +195,10 @@ def withLineNumber(columns, rows, before=()):
 
 def twoNames(heading):
     """Is this "Material Description", maybe behind "No.", which can stand above one column or above two?"""
-    letters = plain(heading)
-    return any(HEADING.get(letters[a:b]) == "material" and HEADING.get(letters[b:]) == "description"
+    letters, words = plain(heading), heading.split()
+    if any(HEADING.get(plain(words[n - 1])) in ("material", "reference") and [name for name, _, _ in splitHeading(" ".join(words[n:]))[0]] == ["description"] for n in range(1, len(words))):
+        return True  # "Référence" and "Description de l'article"
+    return any(HEADING.get(letters[a:b]) in ("material", "reference") and HEADING.get(letters[b:]) == "description"
                for a in range(6) if not a or HEADING.get(letters[:a]) == "item_no" for b in range(a + 1, len(letters)))
 
 def withMaterial(columns, rows, band):
