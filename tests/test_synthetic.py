@@ -794,6 +794,14 @@ def test_an_item_with_the_word_net_in_its_name_is_no_total():
     assert [heuristics.isTotal(r, heuristics.Values(["0,00", "10,00"])) for r in rows] == [False, True, True]
 
 
+def test_a_free_item_in_a_table_without_headings_does_not_go_unnoticed():
+    rows = [(110, [(40, "Oak chair"), (360, "2 x 10.00"), (530, "20.00")]), (124, [(40, "Filet net 50 cm"), (360, "7 x 0.00"), (530, "0.00")]), (138, [(40, "Copper wire"), (360, "3 x 5.00"), (530, "15.00")])]
+    page = OnePage((0, [(40, "Harrow & Pike"), (400, "Invoice #36258")]), (30, [(40, "Date: 2026-03-14")]), (45, [(40, "Currency: USD")]), *rows, (170, [(350, "Total:"), (530, "35.00")]))
+    document = heuristics.parse([page], "x.pdf")
+    assert len(document.items) == 3 or document.metadata.audit_status == "INCOMPLETE"
+    assert not heuristics.isFree(rows_of([(40, "GST"), (360, "0.00 x 0.00"), (530, "0.00")])[0], heuristics.Values(["0.00"]))
+
+
 def test_a_code_in_front_of_a_name_does_not_go_unnoticed():
     """A code in a column of its own that came into the name, on a scan with a broken heading."""
     row, = rows_of([(40, "1"), (70, "A96758"), (130, "Oak chair"), (300, "2"), (350, "10.00"), (450, "20.00")])

@@ -1,5 +1,6 @@
 import re
 from itertools import combinations, permutations, product
+from .. import labels
 from ..labels import fold
 from ..schemas import LineItem, slack
 from .columns import Column, splitQuantity
@@ -23,6 +24,12 @@ def rowFits(row, values):
         if c.x0 < min(a.x0, b.x0) and cents(b) and cents(c) and not cents(a) and q != 1 and abs(q * p - t) <= slack(q, p):
             return a, b, c
     return None
+
+def isFree(row, values):
+    """Is this "Paint | 297 x 0.00 | 0.00", an item that costs nothing?"""
+    numbers = [values.number(t) for c in row.cells[1:] for t in re.findall(r"\d(?:[\d.,]*\d)?", c.text)]
+    return (len(row.cells) > 2 and bool(re.search(r"[^\W\d]{2}", row.cells[0].text + row.cells[1].text)) and re.fullmatch(r"\D{0,4}0[.,]00\D{0,4}", row.cells[-1].text) is not None
+            and numbers.count(0) > 1 and any(numbers) and not any(labels.amountLabel(c.text) for c in row.cells[:-1]))
 
 def factor(line, columns, values):
     """What a price is multiplied with because of "per 100" or a discount in percent."""

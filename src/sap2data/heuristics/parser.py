@@ -9,7 +9,7 @@ from .currency import SIGN_ONLY, findCurrency
 from .discovery import discover, itemsFromGrid
 from .documents import above, foreign, leftOut, readTwice, withoutNumber
 from .fields import findAmounts, findBoth, findInSentences, findLabelled, findNumber, findPlaceAndDate, findType, identifier, isTotal, segments
-from .roles import rowFits
+from .roles import isFree, rowFits
 from .tables import Table
 from .totals import pickTotals, totalInSentence, totalsByMath
 from .values import readValues
@@ -43,6 +43,8 @@ def parse(pages, source):
         elif (other := discover(pages, values, table.columns)) and quality(other.items()) > quality(items):
             items, unknown = other.items(), other.unknown
             notes.append("The headings of the table are unknown. Its columns were found by quantity x price = total")
+            if sum(isFree(r, values) for _, rows in blocks for r in rows) > sum(i.line_total == 0 for i in items):
+                notes.append(f"{UNSURE}: a line with the price 0.00 is printed, but it is not among the items")
     elif (unknown or items and not any(i.material or i.item_no for i in items)) and ("reference" not in names or kind in ("INVOICE", "PURCHASE_ORDER")) and kind != "STOCK_LIST":  # the prices of one item can look like a table of their own
         everything = [(p.number, p.rows) for p in pages]
         if (other := itemsFromBlocks(everything, values)) and quality(other) >= quality(items) and filled(other) > filled(items):
