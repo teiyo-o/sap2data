@@ -1,9 +1,11 @@
+import difflib
 import re
 from dataclasses import dataclass
 from statistics import median
 from .. import labels
 from ..labels import fold
 from ..layout import Cell
+from .columns import plain
 from .constants import AMOUNTS, CURRENCIES
 from .roles import rowFits
 from .values import WEEKDAY
@@ -132,6 +134,12 @@ def findAmounts(blocks, values, currency=None):
                     if under:
                         break
     return {name: sorted(found, key=lambda f: f.rank) for name, found in result.items()}
+
+def _likeVendor(label):
+    """Is there a word in it that is almost "fournisseur" or "supplier", as in "Comptefoumisseur"?"""
+    letters = plain(label)
+    return any(difflib.SequenceMatcher(None, word, letters[n:n + size]).ratio() >= 0.8
+               for word in ("fournisseur", "supplier") for size in (len(word) - 1, len(word), len(word) + 1) for n in range(max(1, len(letters) - size + 1)))
 
 def labelPairs(text, values):
     """[(label, what follows it)] in one cell: "No. 123 Date 1.2.2026" has two. What follows is empty if the value stands elsewhere."""

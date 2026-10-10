@@ -848,6 +848,14 @@ def test_two_spellings_of_one_word_on_a_page(monkeypatch):
     assert ocr._ocrWords(np.full((300, 300, 3), 255, np.uint8))[1] == [("Fumiture", "Furniture")]
 
 
+@pytest.mark.parametrize("label, sure", [("Comptefoumisseur", False), ("N° foumisscur", False), ("Suppller account", False), ("Payable jusqu'au", True), ("N° client", True), ("Cashier number", True)])
+def test_a_misread_label_of_the_vendor_does_not_go_unnoticed(label, sure):
+    page = OnePage((0, [(40, "Harrow & Pike"), (400, "Facture n° 36258")]), (30, [(40, "Date: 24/05/2026")]), (45, [(40, "Devise: EUR")]), (60, [(40, f"{label}: 109656")]),
+                   (110, [(40, "Description"), (250, "Quantité"), (350, "Prix unitaire"), (450, "Montant")]), (130, [(40, "Boulon M8"), (250, "2"), (350, "10,00"), (450, "20,00")]), (160, [(350, "Total TTC"), (450, "20,00")]))
+    document = heuristics.parse([router.Page(1, True, page.rows)], "x.pdf")
+    assert document.metadata.audit_status == ("VALID" if sure else "INCOMPLETE") or document.vendor_id == "109656"
+
+
 def test_ceuvre_is_no_word():
     class Engine:
         def text_rec(self, crops, return_word_box):
