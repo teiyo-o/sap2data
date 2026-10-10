@@ -91,12 +91,10 @@ def leftOut(items, pages, columns, values):
         if row is None:
             continue
         rows.remove(row)
-        start = (item.description or "").split(" ")[0]
-        if item.material is None and re.search(r"\d", start) and len(start) > 4 and len(item.description) > len(start) and any(c.text == start for c in row.cells[:-1]):
-            found.append(f"description of item {n}")  # a code in a column of its own
-        end = (item.description or "").split(" ")[-1]
-        if values.number(end) is not None and end != item.description and any(c.text == end for c in row.cells[1:]) and not any(end in c.text.split()[1:] for c in row.cells):
-            found.append(f"description of item {n}")  # a number in a column of its own, such as "Ordered"
+        inside = [set(c.text.split()) for c in row.cells]
+        name = {w for w in (item.description or "").split() if any(w in cell for cell in inside)}
+        if name and not any(name <= cell for cell in inside):
+            found.append(f"description of item {n}")  # from two places: a code, a unit or a number of another column came into the name
         if item.quantity is not None and item.unit_price is None and any(re.fullmatch(r"\D{0,4}\d[\d.,' ]*[.,]\d\d\D{0,4}", c.text) and not values.date(c.text) and values.number(c.text) not in (None, item.line_total, item.quantity) for c in row.cells):
             found.append(f"unit_price of item {n}")  # an amount is printed there, but nothing tells what it is
         if item.material and sum(bool(squash(c.text)) and squash(c.text) in map(squash, item.material.split()) or len(c.words) > 1 and squash(c.text) in squash(item.material) for c in row.cells) > 1:

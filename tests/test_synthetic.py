@@ -820,6 +820,14 @@ def test_a_number_behind_a_name_does_not_go_unnoticed():
         assert heuristics.leftOut([item], [type("Page", (), {"rows": [r]})()], [], heuristics.Values(["10.00", "20.00"])) == want
 
 
+def test_a_unit_in_front_of_a_name_does_not_go_unnoticed():
+    """The unit stands behind the price, and came into the name."""
+    row, other = rows_of([(40, "20.00"), (130, "2"), (300, "10.00 EA"), (390, "Oak chair")], [(40, "20.00"), (130, "2"), (300, "10.00"), (390, "EA Oak chair")])
+    item = LineItem(description="EA Oak chair", quantity=2, unit_price=10, line_total=20)
+    for r, want in ((row, ["description of item 1"]), (other, [])):
+        assert heuristics.leftOut([item], [type("Page", (), {"rows": [r]})()], [], heuristics.Values(["10.00", "20.00"])) == want
+
+
 def test_codes_and_names_below_unknown_headings_are_not_certain():
     heads = ((70, "Référence Description de l'article"), (250, "Xyzzy"), (350, "Plugh"), (450, "Quux"))
     item = ((40, "1"), (70, "MX42583 Boulon M8"), (250, "2"), (350, "10.00"), (450, "20.00"))
