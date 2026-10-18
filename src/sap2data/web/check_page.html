@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sap2data</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#eceef0, #17191b); --panel: light-dark(#ffffff, #202326); --ink: light-dark(#1c2226, #e6e8e9); --soft: light-dark(#59636a, #a0a9af);
+  --line: light-dark(#d3d8dc, #363c41); --accent: light-dark(#1f5f8b, #7fb8dd); --on-accent: light-dark(#ffffff, #10212d);
+  --good: light-dark(#1d6b3f, #7fcf9f); --good-bg: light-dark(#e3f2e8, #1c3326); --look: light-dark(#85510a, #ecb865); --look-bg: light-dark(#fbeed6, #3a2d16);
+  --bad: light-dark(#a02c22, #f19a90); --bad-bg: light-dark(#fae5e2, #3f2220);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--ground); color: var(--ink); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+button { background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 5px 12px; cursor: pointer; white-space: nowrap; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+header { display: flex; align-items: center; gap: 12px; padding: 9px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header h1 { font-size: 16px; margin: 0; }
+header p { margin: 0; color: var(--soft); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: 210px minmax(280px, 1fr) minmax(430px, 1.25fr); }
+main > * { min-height: 0; min-width: 0; }
+
+#start { flex: 1; display: grid; place-items: center; padding: 24px; }
+#start div { max-width: 560px; width: 100%; padding: 56px 32px; border: 2px dashed var(--line); border-radius: 10px; background: var(--panel); text-align: center; }
+#start h2 { margin: 0 0 6px; font-size: 22px; }
+#start p { margin: 0 0 20px; color: var(--soft); }
+body.over #start div, body.over #list { border-color: var(--accent); }
+
+#list { overflow: auto; border-right: 1px solid var(--line); background: var(--panel); }
+#list button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 9px 14px; white-space: normal; }
+#list button[aria-current=true] { background: var(--ground); box-shadow: inset 3px 0 var(--accent); }
+#list b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+#list span { font-size: 12.5px; }
+.VALID { color: var(--good); } .INCOMPLETE { color: var(--look); } .MATH_MISMATCH, .failed { color: var(--bad); } .waiting { color: var(--soft); }
+
+#original { display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+#tools { display: flex; gap: 6px; padding: 8px 12px; align-items: center; }
+#tools span { color: var(--soft); margin-right: auto; }
+#pages { flex: 1; overflow: auto; padding: 0 12px 12px; }
+#pages div { margin: 0 auto 12px; display: grid; place-items: center; overflow: hidden; }
+#pages img { background: #fff; display: block; }
+
+#result { overflow: auto; padding: 14px 16px 24px; background: var(--panel); }
+#status { padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; }
+#status b { display: block; font-size: 16px; }
+#status.VALID { background: var(--good-bg); } #status.INCOMPLETE { background: var(--look-bg); } #status.MATH_MISMATCH { background: var(--bad-bg); }
+#status p { margin: 2px 0 0; color: var(--ink); }
+h3 { font-size: 13.5px; margin: 18px 0 6px; }
+#settle label { display: flex; gap: 9px; padding: 7px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+#settle input { margin: 3px 0 0; }
+#settle small { display: block; color: var(--soft); }
+#fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 9px 14px; }
+#fields label > span { display: block; color: var(--soft); font-size: 12.5px; }
+#fields input, #fields select, td input { width: 100%; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); padding: 5px 7px; }
+.doubt { border-color: var(--look) !important; background: var(--look-bg) !important; }
+.changed { border-color: var(--accent) !important; box-shadow: inset 3px 0 var(--accent); }
+.wrong { border-color: var(--bad) !important; background: var(--bad-bg) !important; }
+.say { font-size: 12px; color: var(--soft); min-height: 0; } .say.no { color: var(--bad); }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th { text-align: left; font-weight: 400; font-size: 12.5px; color: var(--soft); padding: 0 6px 4px 0; white-space: nowrap; }
+td { padding: 0 4px 4px 0; vertical-align: top; }
+td input { min-width: 52px; field-sizing: content; } td.wide input { min-width: 150px; max-width: 340px; }
+.number input, .number th, input.number { text-align: right; font-variant-numeric: tabular-nums; }
+td button { padding: 5px 9px; }
+#notes { margin: 0; padding-left: 18px; color: var(--soft); }
+#save { position: sticky; bottom: -24px; margin: 18px -16px -24px; padding: 11px 16px; background: var(--panel); border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#save span { flex: 1; min-width: 120px; color: var(--soft); overflow-wrap: anywhere; }
+@media (max-width: 1050px) { body { height: auto; } main { grid-template-columns: 1fr; } #list { max-height: 180px; border: 0; } #original { height: 60vh; border: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>sap2data</h1>
+  <p id="say" role="status"></p>
+  <button id="next" hidden>Next one to check</button>
+  <button id="add" class="main" hidden>Add bills</button>
+  <input id="files" type="file" accept=".pdf,.jpg,.jpeg,.png" multiple hidden>
+</header>
+<section id="start"><div>
+  <h2>Drop your bills here</h2>
+  <p>PDF, JPG or PNG. They are read on this computer.</p>
+  <button id="choose" class="main">Choose files</button>
+</div></section>
+<main hidden>
+  <nav id="list" aria-label="Bills"></nav>
+  <section id="original" aria-label="Original">
+    <div id="tools"><span>Original</span><button id="turn">Turn</button><button id="smaller" aria-label="Smaller">−</button><button id="larger" aria-label="Larger">+</button></div>
+    <div id="pages" tabindex="0"></div>
+  </section>
+  <section id="result" aria-label="What was read"></section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const HEADER = {document_number: "Document number", document_type: "Kind", document_date: "Date", vendor_id: "Vendor number", currency: "Currency", net_total: "Net total", tax_amount: "Tax", other_charges: "Other charges", gross_total: "Gross total"};
+const ITEM = {item_no: "No.", material: "Material", description: "Description", quantity: "Quantity", unit: "Unit", unit_price: "Unit price", price_per: "Price per", discount_percent: "Discount %", discount: "Discount", line_total: "Total", reference: "Invoice paid", reference_date: "Its date"};
+const RARE = ["price_per", "discount_percent", "discount", "reference", "reference_date"];
+const KINDS = {INVOICE: "Invoice", PURCHASE_ORDER: "Purchase order", PAYMENT_ADVICE: "Payment advice", STOCK_LIST: "Stock list", UNKNOWN: "Unknown"};
+const NUMBER = new Set(["net_total", "tax_amount", "other_charges", "gross_total", "quantity", "unit_price", "price_per", "discount_percent", "discount", "line_total"]);
+const STATUS = {VALID: ["Valid", "The amounts add up, and nothing is unclear."], INCOMPLETE: ["Needs a look", "Something is missing or unclear."], MATH_MISMATCH: ["The amounts do not add up", "Compare the amounts with the original."]};
+const bills = [];   // {name, state: waiting | failed | read, message, id, pages, docs: [{read, checked, to_settle, saved, edits, problems}]}
+let shown = null, canSave = false, reading = false, zoom = 1, turned = 0, run = 0;
+
+function make(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(props)) name in node ? node[name] = value : node.setAttribute(name, value);
+  node.append(...children.filter(c => c != null));
+  return node;
+}
+async function ask(path, options = {}) {
+  let answer;
+  try { answer = await fetch(path, {...options, headers: {"X-Sap2data": "1", ...(options.headers || {})}}); }
+  catch { throw {message: "The program does not answer. Is it still running?"}; }
+  const data = await answer.json().catch(() => null);
+  if (!answer.ok) throw {message: typeof data?.detail === "string" ? data.detail : "This did not work", problems: typeof data?.detail === "object" && !Array.isArray(data.detail) ? data.detail : null};
+  return data;
+}
+function text(name, value) {
+  if (value == null) return "";
+  if (!NUMBER.has(name)) return String(value);
+  const plain = String(value), places = (plain.split(".")[1] || "").length;
+  return ["quantity", "price_per", "discount_percent"].includes(name) || places > 2 ? plain : value.toFixed(2);
+}
+const freshEdits = read => ({header: {}, items: read.items.map((_, n) => ({was: n, changes: {}})), settled: []});
+
+function take(bill, data) {
+  Object.assign(bill, {state: "read", id: data.id, pages: data.pages});
+  bill.docs = data.documents.map(d => ({...d, edits: d.corrections || freshEdits(d.read), problems: {}, turn: 0}));
+}
+
+async function add(files) {
+  const fresh = [...files].map(file => ({name: file.name, file, state: "waiting"}));
+  bills.push(...fresh);
+  list();
+  if (reading) return;  // the loop below takes these, too
+  reading = true;
+  for (let bill; bill = bills.find(b => b.state === "waiting");) {
+    bill.state = "reading"; list();
+    try { take(bill, await ask("/bills?name=" + encodeURIComponent(bill.name), {method: "POST", body: bill.file})); }
+    catch (e) { bill.state = "failed"; bill.message = e.message; }
+    delete bill.file;
+    if (!shown && bill.state === "read") show(bill, 0); else list();
+  }
+  reading = false;
+}
+
+function list() {
+  $("start").hidden = bills.length > 0;
+  document.querySelector("main").hidden = $("add").hidden = !bills.length;
+  $("list").replaceChildren(...bills.flatMap(bill => bill.state !== "read"
+    ? [make("button", {disabled: true}, make("b", {}, bill.name), make("span", {className: bill.state === "failed" ? "failed" : "waiting"}, {waiting: "Waiting", reading: "Being read…", failed: bill.message}[bill.state]))]
+    : bill.docs.map((doc, n) => {
+        const status = doc.checked.metadata.audit_status;
+        const button = make("button", {onclick: () => show(bill, n)}, make("b", {}, bill.name + (bill.docs.length > 1 ? ` (${n + 1} of ${bill.docs.length})` : "")), make("span", {className: status}, STATUS[status][0] + (doc.saved ? ", saved" : "")));
+        button.setAttribute("aria-current", String(shown?.doc === doc));
+        return button;
+      })));
+  const all = bills.flatMap(b => b.docs || []).filter(d => d.checked.metadata.audit_status !== "VALID" && !d.saved), open = waiting(), busy = bills.filter(b => ["waiting", "reading"].includes(b.state)).length;
+  $("next").hidden = !open.length;
+  $("say").textContent = busy ? `${busy} still to read. Scans take the longest.` : bills.length ? all.length ? `${all.length} to check` : "Nothing left to check" : "";
+}
+const waiting = () => bills.flatMap(b => b.docs ? b.docs.map((d, n) => [b, n, d]) : []).filter(([, , d]) => d.checked.metadata.audit_status !== "VALID" && !d.saved && d !== shown?.doc);
+
+function show(bill, number) {
+  shown = {bill, number, doc: bill.docs[number]};
+  zoom = 1; turned = shown.doc.turn;
+  $("pages").replaceChildren(...Array.from({length: bill.pages}, (_, n) => make("div", {}, make("img", {src: `/bills/${bill.id}/pages/${n + 1}`, alt: `Page ${n + 1} of ${bill.name}`, onload: size}))));
+  const first = shown.doc.read.metadata.first_page;
+  $("pages").scrollTop = 0;
+  if (first > 1) Promise.all([...$("pages").querySelectorAll("img")].map(i => i.decode().catch(() => {}))).then(() => { size(); $("pages").children[first - 1]?.scrollIntoView(); });
+  list(); result(); $("result").scrollTop = 0;
+}
+function size() {
+  const wide = ($("pages").clientWidth - 24) * zoom;
+  for (const box of $("pages").children) {
+    const img = box.firstChild, ratio = img.naturalHeight / (img.naturalWidth || 1) || 1.4, side = turned % 180 !== 0;
+    img.style.width = (side ? wide / ratio : wide) + "px";
+    img.style.transform = `rotate(${turned}deg)`;
+    box.style.width = wide + "px"; box.style.height = (side ? wide / ratio : wide * ratio) + "px";
+  }
+}
+
+function doubts(doc) {  // the fields that the notes speak of
+  const found = new Set();
+  for (const note of doc.to_settle.filter(n => !doc.edits.settled.includes(n))) {
+    for (const [, name, item] of note.matchAll(/(\w+) of item (\d+)/g)) found.add(`items.${item - 1}.${name}`);
+    for (const name of Object.keys(HEADER)) if (new RegExp(`\\b${name}\\b(?! of item)`).test(note)) found.add(name);
+  }
+  return found;
+}
+
+function field(doc, name, key, read, changes, label, doubted) {
+  const now = name in changes ? changes[name] : text(name, read);
+  const input = name === "document_type"
+    ? make("select", {}, ...Object.entries(KINDS).map(([value, words]) => make("option", {value, selected: value === now}, words)))
+    : make("input", {type: "text", size: Math.min(40, Math.max(5, now.length)), placeholder: name.endsWith("_date") ? "YYYY-MM-DD" : "", value: now, autocomplete: "off", spellcheck: false, className: NUMBER.has(name) ? "number" : ""});
+  const say = make("div", {className: "say"});
+  input.dataset.key = key;
+  if (label) input.setAttribute("aria-label", label);
+  const mark = () => {
+    const problem = doc.problems[key], changed = name in changes;
+    input.classList.toggle("wrong", !!problem);
+    input.classList.toggle("changed", changed && !problem);
+    input.classList.toggle("doubt", !changed && !problem && (doubted || !read && ["document_number", "document_date", "currency"].includes(name) && doc.read.document_type !== "STOCK_LIST"));
+    say.classList.toggle("no", !!problem);
+    say.textContent = problem || (changed && read !== undefined ? `Read as: ${text(name, read) || "nothing"}` : "");
+  };
+  input.addEventListener(input.tagName === "SELECT" ? "change" : "input", () => {
+    if (input.value === text(name, read)) delete changes[name]; else changes[name] = input.value;
+    delete doc.problems[key];
+    mark(); later();
+  });
+  input.mark = mark; mark();
+  return [input, say];
+}
+
+function result() {
+  const doc = shown.doc, {read, edits} = doc, doubted = doubts(doc), used = new Set();
+  for (const item of read.items) for (const name of RARE) if (item[name] != null) used.add(name);
+  for (const line of edits.items) for (const name of Object.keys(line.changes)) used.add(name);
+  const columns = Object.keys(ITEM).filter(name => !RARE.includes(name) || used.has(name) || doc.all);
+  const settle = doc.to_settle.map(note => make("label", {}, make("input", {type: "checkbox", checked: edits.settled.includes(note), onchange: e => {
+    edits.settled = e.target.checked ? [...edits.settled, note] : edits.settled.filter(n => n !== note); result(); later(0);
+  }}), make("span", {}, readable(note), make("small", {}, "Tick this when you have compared it with the original."))));
+  const rows = edits.items.map((line, n) => {
+    const item = line.was == null ? {} : read.items[line.was];
+    return make("tr", {}, ...columns.map(name => make("td", {className: name === "description" ? "wide" : NUMBER.has(name) ? "number" : ""}, ...field(doc, name, `items.${n}.${name}`, line.was == null ? undefined : item[name], line.changes, `${ITEM[name]}, line ${n + 1}`, line.was != null && doubted.has(`items.${line.was}.${name}`)))),
+      make("td", {}, make("button", {title: "Remove this line", ariaLabel: `Remove line ${n + 1}`, onclick: () => { edits.items.splice(n, 1); doc.problems = {}; result(); later(0); }}, "×")));
+  });
+  const saveAs = fmt => make("button", {className: fmt === "json" ? "main" : "", onclick: () => save(fmt)}, `${canSave ? "Save" : "Download"} ${fmt.toUpperCase()}`);
+  $("result").replaceChildren(
+    make("div", {id: "status"}),
+    ...(settle.length ? [make("h3", {}, "Please compare with the original"), make("div", {id: "settle"}, ...settle)] : []),
+    make("h3", {}, "Document"),
+    make("div", {id: "fields"}, ...Object.entries(HEADER).map(([name, label]) => make("label", {}, make("span", {}, label), ...field(doc, name, name, read[name], edits.header, "", doubted.has(name))))),
+    make("h3", {}, `Lines (${edits.items.length})`),
+    make("div", {className: "scroll"}, make("table", {}, make("thead", {}, make("tr", {}, ...columns.map(name => make("th", {scope: "col"}, ITEM[name])), make("th"))), make("tbody", {}, ...rows))),
+    make("div", {}, make("button", {onclick: () => { edits.items.push({was: null, changes: {}}); result(); later(0); }}, "Add a line"), " ",
+      columns.length < Object.keys(ITEM).length ? make("button", {onclick: () => { doc.all = true; result(); }}, "Show all columns") : null),
+    make("h3", {id: "notes-title"}, "Notes"), make("ul", {id: "notes"}),
+    make("div", {id: "save"}, make("span", {id: "saved"}), make("button", {onclick: () => { doc.edits = freshEdits(read); doc.problems = {}; result(); later(0); }}, "Undo my changes"), saveAs("yaml"), saveAs("json")));
+  status();
+}
+const readable = note => note.replace(/^(Not certain|Not readable on the scan): /, (_, kind) => kind + ": ").replace(/\b(\w+_\w+)\b/g, name => (HEADER[name] || ITEM[name] || name).toLowerCase());
+
+function status() {
+  const doc = shown.doc, meta = doc.checked.metadata, bad = Object.keys(doc.problems).length;
+  const [title, words] = bad ? ["A value cannot be used", "Look at the fields marked in red."] : STATUS[meta.audit_status];
+  $("status").className = bad ? "MATH_MISMATCH" : meta.audit_status;
+  $("status").replaceChildren(make("b", {}, title), ...(bad ? [words] : meta.audit_status === "VALID" ? [words] : because(doc)).map(t => make("p", {}, t)));
+  const notes = meta.confidence_notes.filter(n => !doc.to_settle.includes(n) && !(meta.audit_status !== "VALID" && inBanner(n)));
+  $("notes").replaceChildren(...notes.map(n => make("li", {}, readable(n))));
+  $("notes").hidden = $("notes-title").hidden = !notes.length;
+  $("saved").textContent = !doc.saved ? "" : doc.asSaved === undefined || doc.asSaved === JSON.stringify(doc.edits) ? `Saved as ${doc.saved}` : `Changed since it was saved as ${doc.saved}`;
+  for (const input of $("result").querySelectorAll("[data-key]")) input.mark();
+  for (const button of $("save").querySelectorAll("button")) button.disabled = bad > 0 && !button.textContent.startsWith("Undo");
+}
+const inBanner = note => /^(Items |Quantity x price|Not found|Not certain: the document does not seem)/.test(note);
+function because(doc) {
+  const open = doc.to_settle.filter(n => !doc.edits.settled.includes(n)).length;
+  const math = doc.checked.metadata.confidence_notes.filter(inBanner).map(readable);
+  return [...math, ...(open ? [`${open} ${open === 1 ? "thing" : "things"} to compare with the original.`] : [])];
+}
+
+let timer;
+function later(wait = 400) { clearTimeout(timer); const at = shown; timer = setTimeout(() => check(at), wait); }
+async function check({bill, number, doc}, format = null) {
+  clearTimeout(timer);
+  const mine = ++run, sent = JSON.stringify(doc.edits);
+  try {
+    const data = await ask(`/bills/${bill.id}/documents/${number}`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({...doc.edits, save: format})});
+    if (mine !== run && !format) return false;  // something newer is on its way
+    Object.assign(doc, {checked: data.checked, saved: data.saved, problems: {}});
+    if (format) doc.asSaved = sent;
+  } catch (e) {
+    if (mine !== run && !format) return false;
+    if (e.problems) doc.problems = e.problems; else $("say").textContent = e.message;
+    if (shown?.doc === doc) status();
+    return false;
+  }
+  list();
+  if (shown?.doc === doc) status();
+  return true;
+}
+async function save(format) {
+  const at = shown;
+  if (!await check(at, canSave ? format : null) || canSave) return;
+  const words = await (await fetch(`/bills/${at.bill.id}/documents/${at.number}?format=${format}`)).blob(), url = URL.createObjectURL(words);
+  make("a", {href: url, download: at.bill.name.replace(/\.[^.]*$/, "") + (at.bill.docs.length > 1 ? `_${at.number + 1}` : "") + "." + format}).click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+$("choose").onclick = $("add").onclick = () => $("files").click();
+$("files").onchange = e => { add(e.target.files); e.target.value = ""; };
+$("next").onclick = () => { const [found] = waiting(); if (found) show(found[0], found[1]); };
+$("larger").onclick = () => { zoom = Math.min(4, zoom * 1.25); size(); };
+$("smaller").onclick = () => { zoom = Math.max(.4, zoom / 1.25); size(); };
+$("turn").onclick = () => { turned = (turned + 90) % 360; if (shown) shown.doc.turn = turned; size(); };
+addEventListener("resize", size);
+addEventListener("dragover", e => { e.preventDefault(); document.body.classList.add("over"); });
+addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("over"); });
+addEventListener("drop", e => { e.preventDefault(); document.body.classList.remove("over"); if (e.dataTransfer.files.length) add(e.dataTransfer.files); });
+ask("/bills").then(data => {
+  canSave = data.can_save;
+  for (const one of data.bills) { const bill = {name: one.name}; take(bill, one); bills.push(bill); }
+  list();
+  if (bills.length) show(bills[0], 0);
+}).catch(e => { $("say").textContent = e.message; });
+</script>
+</body>
+</html>
