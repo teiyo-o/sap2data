@@ -3,6 +3,7 @@ pdfplumber==0.11.11
 pypdfium2>=5.0
 rapidocr_onnxruntime==1.4.4
 onnxruntime==1.23.2  # later versions contain a telemetry client
+Pillow>=10.4  # opens JPG and PNG
 # Output
 pydantic>=2.7,<3
 PyYAML>=6.0
@@ -14,6 +15,5 @@ uvicorn>=0.30
 python-multipart>=0.0.18
 # Synthetic PDFs, evaluation and tests
 reportlab>=4.2
-Pillow>=10.4
 psutil>=6.0
 pytest>=8.0
