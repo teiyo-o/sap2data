@@ -119,7 +119,9 @@ def _asRows(found, doubts, index, scale):
     notes = [f"Page {index + 1}: {unsure} texts were hard to read"] if unsure else []
     if not found:
         notes.append(f"Page {index + 1}: no text was found")
-    return readSigns(groupRows(wordsFromOcr([f[:2] for f in found], scale), tolerance=0.35, gap=0.85)), notes, doubts
+    rows = groupRows(wordsFromOcr([f[:2] for f in found], scale), tolerance=0.35, gap=0.85)
+    rows = [r for r in rows if len(r.cells) < 3 or re.search(r"[^\s\-–—_.]", r.text)]  # a dashed line
+    return readSigns(rows), notes, doubts
 
 def readSigns(rows):
     """Beside an amount, a lone "E" is a "€" and a lone "f" is a "£". An "S" is a "$" if a "$" is printed elsewhere, or if most amounts have one."""

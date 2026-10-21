@@ -864,6 +864,28 @@ def test_a_misread_label_of_the_vendor_does_not_go_unnoticed(label, sure):
     assert document.metadata.audit_status == ("VALID" if sure else "INCOMPLETE") or document.vendor_id == "109656"
 
 
+def test_a_word_that_sticks_to_the_document_number():
+    page = lambda text: router.Page(1, True, OnePage((0, [(40, text)]), (30, [(40, "Date: 24/05/2026")]), (45, [(40, "Currency: EUR")]), (110, [(40, "Description"), (250, "Quantity"), (350, "Unit price"), (450, "Amount")]),
+                                                     (130, [(40, "Oak chair"), (250, "2"), (350, "10.00"), (450, "20.00")]), (160, [(350, "Total"), (450, "20.00")])).rows)
+    assert heuristics.parse([page("This is our invoice no. 26/08744foryou.")], "x").metadata.audit_status == "INCOMPLETE"
+    assert heuristics.parse([page("This is our invoice no. 26/08744.")], "x").metadata.audit_status == "VALID"
+
+
+@pytest.mark.parametrize("label", ["Amounttobe paid", "Amount tobepaid", "Amxxnt dxe"])
+def test_a_gross_total_that_is_the_net_total_does_not_go_unnoticed(label):
+    page = OnePage((0, [(40, "Harrow & Pike"), (400, "Invoice #36258")]), (30, [(40, "Date: 2026-03-14")]), (45, [(40, "Currency: USD")]), (110, [(40, "Description"), (250, "Quantity"), (350, "Unit price"), (450, "Amount")]),
+                   (130, [(40, "Oak chair"), (250, "2"), (350, "10.00"), (450, "20.00")]), (160, [(350, "Total net"), (450, "20.00")]), (175, [(350, "Tax (0%)"), (450, "0.00")]), (190, [(350, label), (450, "20.00")]))
+    document = heuristics.parse([router.Page(1, True, page.rows)], "x.pdf")
+    assert document.gross_total == 20 or document.metadata.audit_status == "INCOMPLETE"
+
+
+def test_a_dashed_line_is_no_text():
+    line = [([[x, 50], [x + 5, 50], [x + 5, 60], [x, 60]], "-", 0.9) for x in range(50, 400, 60)]
+    name = [([[50, 70], [150, 70], [150, 80], [50, 80]], "Oak chair", 0.9)]
+    rows, _, _ = ocr._asRows(line + name, [], 0, 1.0)
+    assert [r.text for r in rows] == ["Oak chair"]
+
+
 def test_ceuvre_is_no_word():
     class Engine:
         def text_rec(self, crops, return_word_box):

@@ -140,7 +140,7 @@ def ideas(text):
     """([the ideas in their order], number of unknown words)."""
     text = re.sub(r"(?:(?<=[a-z)])|(?<=GST|HST|PST|QST|VAT|TVA|TPS|TVQ|TVH))(?=(?:EUR|USD|GBP|CAD|CHF)\b)", " ", text)  # OCR: "Total netGBP"
     text = re.sub(r"\bn\W{0,2}o\b\.?", "no ", re.sub(r"\bq\.?\s?t(e|y)\b", r"qt\1", fold(re.sub(r"[nN][°º]s\b", "no", text))))
-    text = re.sub(r"\bto ?be ?paid\b", "payable", text)
+    text = re.sub(r"to ?be ?paid\b", "payable", text)
     text = re.sub(r"\brou[a-z]d(?:ed|ing)?[ -]?off\b", "rounding", text)
     text = re.sub(r"\b[il1][nra]voice\b", "invoice", text)  # OCR: "lnvoice", "Iavoice"
     text = re.sub(r"\bi'(?=[aeiouh])", "l'", text)  # OCR: "I'article"

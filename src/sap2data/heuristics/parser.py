@@ -131,6 +131,11 @@ def parse(pages, source):
     elif scanned and kind == "INVOICE" and header["gross_total"] is None and header["net_total"] and any(
             len(r.cells) < 4 and re.search(r"\d[.,]\d\d\b", r.cells[-1].text) and (values.number(r.cells[-1].text) or 0) > header["net_total"] + 1 for _, rows in blocks for r in rows):
         notes.append(f"{UNSURE}: an amount larger than the net total is printed, and could be the gross total")
+    elif scanned and kind == "INVOICE" and header["gross_total"] is None and header["net_total"] and sum(
+            len(r.cells) == 2 and not re.search(r"\d", r.cells[0].text) and values.number(r.cells[1].text) == header["net_total"] for _, rows in blocks for r in rows) > 1:
+        notes.append(f"{UNSURE}: the net total is printed twice, and one of them could be the gross total")
+    if scanned and re.search(r"\d[a-z]{3,}$", header["document_number"] or ""):
+        notes.append(f"{UNSURE}: a word seems to stick to the document_number {header['document_number']}")
     tier = "OCR_HEURISTIC" if any(p.scanned for p in pages) else "VECTOR_HEURISTIC"
     if tier == "OCR_HEURISTIC":  # what OCR overlooked must not go unnoticed
         for item in items:
