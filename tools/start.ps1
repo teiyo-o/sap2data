@@ -50,7 +50,8 @@ if (-not (Test-Docker info)) {
 }
 
 $version = [regex]::Match((Get-Content (Join-Path $home_ 'pyproject.toml') -Raw), '(?m)^version = "(.+?)"').Groups[1].Value
-if ((Read-Docker image inspect -f '{{index .Config.Labels "sap2data.version"}}' sap2data) -ne $version) {
+$labels = Read-Docker image inspect -f '{{json .Config.Labels}}' sap2data  # Windows PowerShell loses quotes inside of an argument
+if ($labels -notmatch ('"sap2data\.version":"' + [regex]::Escape($version) + '"')) {
   Write-Host "Setting up sap2data $version. This happens once and takes 5 to 10 minutes. It needs the internet."
   $ErrorActionPreference = 'Continue'
   & docker build --label "sap2data.version=$version" -t sap2data $home_
