@@ -160,3 +160,28 @@ def test_only_so_many_files_are_kept(page, monkeypatch):
     last = json.loads(page("/bills?name=last.pdf&llm=false", DIGITAL.read_bytes())[1])
     assert [b["id"] for b in json.loads(page("/bills")[1])["bills"]] == [last["id"]]
     assert {p.name.split("_")[0] for p in Path(check_page.folder.name).iterdir()} == {last["id"]}
+
+
+def test_the_score_of_checked_bills(tmp_path, capsys):
+    import shutil
+
+    from tests.scoring import score_checked
+    from sap2data import exporter
+    bills, checked = tmp_path / "bills", tmp_path / "checked"
+    bills.mkdir()
+    names = ("a.pdf", "b.pdf", "c.pdf", "not checked.pdf")
+    for name in names:
+        shutil.copy(DIGITAL, bills / name)
+    for name in names[:3]:
+        document = parse_pdf(bills / name, use_llm=False)
+        if name == "b.pdf":  # the person found another number in the original
+            document = review(document, {"document_number": "77"})
+        exporter.write(document, checked, "json")
+    assert score_checked.main([str(bills), str(checked), "--no-llm"]) == 1
+    printed = capsys.readouterr().out
+    assert "b.pdf" not in printed
+    result = json.loads(printed)
+    assert result == {"bills": 3, "without a checked result": 1, "results": {"right": 2, "WRONG BUT VALID": 1}, "files in which a field differs": {"document_number": 1}}
+    with pytest.raises(SystemExit):
+        score_checked.main([str(bills), str(checked), "--half", "test", "--names"])
+    assert {score_checked.half_of(f"{n}.pdf") for n in range(20)} == {"fix", "test"}
