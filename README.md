@@ -1,16 +1,37 @@
 # sap2data
 
-Reads SAP invoices, purchase orders, payment advices and stock lists in **English and French**, as PDF, digital or scanned, in layouts it has never seen, and returns checked **JSON** or **YAML**.
-It says `VALID` only if it can prove it. What it is not sure of stays empty, with a note. There are no templates per company. Everything runs on your own computer, without network.
+Reads SAP invoices, purchase orders, payment advices and stock lists in **English and French**, as PDF, digital or scanned, or as a photo (JPG, PNG), in layouts it has never seen, and returns checked **JSON** or **YAML**.
+It says `VALID` only if it can prove it. What it is not sure of stays empty, with a note. There are no templates per company. Everything runs on your own computer, and no bill leaves it.
+
+## Start on Windows
+
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and start it once.
+2. Run `./tools/start.ps1` in PowerShell from the project folder.
+3. The page opens in the browser. Drop in your bills.
+
+On Linux or a Mac, `./sap-parse --page` does the same.
+
+## The check page
+
+Every bill stands next to its original. What the program is not sure of is marked. Type the right value, tick what you have compared, and save as JSON or YAML in the folder `output`.
+
+- **The math decides here, too.** After every change the amounts are checked again. Nobody can tick away amounts that do not add up.
+- The saved file says what a person changed and what was there before.
+- A number that can mean two things, such as "1,234", is refused: write 1234.00 or 1.2340.
+- A result never replaces a file that comes from another bill.
+- The page has no login and can only be opened on this computer. Bills are kept until the page is turned off, or until about 200 MB of newer ones have come in.
+
+## Command line
 
 ```bash
 ./sap-parse invoice.pdf                                # JSON on the screen
 ./sap-parse invoice.pdf --format yaml --out output/    # writes output/invoice.yaml
+./sap-parse photo.jpg                                  # a photo or a screenshot of one page
 ./sap-parse folder/ --out output/                      # a whole folder, one file per document
 ./sap-parse folder/ --out output/ --no-llm             # faster, without the language model
 ```
 
-`./sap-parse` runs the program in Docker and builds the image the first time (some minutes). Messages go to stderr, the result to stdout or to files.
+`./sap-parse` runs the program in Docker, without network, and builds the image the first time (some minutes). Messages go to stderr, the result to stdout or to files.
 A PDF that holds several documents gives `NAME_1.json`, `NAME_2.json` and so on, or a list on the screen. A second copy of the same page is left out.
 The exit code is 0, 1 if a file could not be read, or 2 for a wrong option.
 
@@ -29,7 +50,7 @@ curl -L --create-dirs -o models/qwen2.5-1.5b-instruct-q4_k_m.gguf https://huggin
 | Tier | When | What |
 |---|---|---|
 | 1 `VECTOR_HEURISTIC` | always | Reads the text with its positions. Finds labels by meaning (English and French, also both at once, such as "Quantité / Quantity") and takes the value beside or below. Finds the table by its headings, or by quantity × price = total |
-| 2 `OCR_HEURISTIC` | a page has under 20 characters of text | Makes a picture of that page only, reads every line twice with OCR (also French accents), and then the same as Tier 1. A PDF that holds only a photo or a screenshot works, too |
+| 2 `OCR_HEURISTIC` | a page has under 20 characters of text | Makes a picture of that page only, reads every line twice with OCR (also French accents), looks up to three more times at words that the two readings do not agree on, and then the same as Tier 1. These looks can only confirm a word, never change it. Photos (JPG, PNG) are turned upright and cut down to the part with text first |
 | 3 `TINY_LLM_FALLBACK` | the result is not `VALID` | A small language model says what the labels mean that the rules do not know. If there are none, it is not even loaded |
 
 Only labels are translated, never values: names, numbers and descriptions stay exactly as they are printed.
@@ -103,10 +124,13 @@ A stock list has no total to compare with, so its `VALID` only means that nothin
 from sap2data import parse_documents, parse_pdf   # after: pip install .   (Python 3.11 or 3.12)
 document = parse_pdf("invoice.pdf")                     # a pydantic model. An error if the file holds several documents
 documents = parse_documents("scans.pdf")                # a list
+
+from sap2data.review import review                      # the corrections of a person, checked again
+document = review(document, {"gross_total": "2 661 140,05"})
 ```
 
 ```bash
-# Web service (UiPath, n8n, webhooks): POST a PDF to http://localhost:8000/parse. It has no login, so keep it on this computer
+# Web service (UiPath, n8n, webhooks): POST a PDF, JPG or PNG to http://localhost:8000/parse. It has no login, so keep it on this computer
 docker run --rm -p 127.0.0.1:8000:8000 --memory 2g -v "$PWD/models:/app/models:ro" --entrypoint uvicorn sap2data sap2data.web.api:app --host 0.0.0.0
 curl -F file=@invoice.pdf "http://localhost:8000/parse?format=yaml"
 
@@ -118,10 +142,16 @@ python -m tools.json_to_sqlite output/ sap.db
 
 The rules were made with made-up documents only, with known answers: `tests/samples/` and `tests/generators/generate_synthetic.py` for usual layouts, and
 `tests/generators/generate_hard.py` for more than 100 difficult tricks, such as two-line headings, prices per 100, no headings, copies, rotated pages or misleading names.
-`tests/generators/generate_pictures.py` makes bills that are only a picture, with a table of taxes or with several discounts per line. To make new ones:
+`tests/generators/generate_pictures.py` makes bills that are only a picture, with a table of taxes or with several discounts per line, and photos of bills that lie on a table. To make new ones:
 
 ```bash
 mkdir -p hard && docker run --rm --user "$(id -u)" -v "$PWD/hard:/out" --entrypoint python sap2data -m tests.generators.generate_hard /out --first 1 --count 50 --mix 4
+```
+
+To score the program on your own bills, check them on the page, save them as JSON, and compare. It prints counts only:
+
+```bash
+docker run --rm --network none --memory 2g -v "$PWD/bills:/bills:ro" -v "$PWD/output:/checked:ro" -v "$PWD/models:/app/models:ro" --entrypoint python sap2data -m tests.scoring.score_checked /bills /checked
 ```
 
 `tests/pdfs/` holds real documents. It is not in git, not in the image and not used by any test.
@@ -137,19 +167,31 @@ Of 1,920 later ones with 3 or 4 tricks each, also from small shops, 1,916 were r
 Of 3,600 more with 4 tricks each, 3,588 were right, 8 were not `VALID`, 3 were `VALID` with something wrong or missing, and 1 could not be read.
 With today's OCR model, four times 200 new scans (half French, half English; clean, crooked, faded, blurred or photographed): 690 of 800 were right, 105 were not `VALID`, and 5 were `VALID`
 with something wrong or missing (2, 2, 1 and 0 in the four batches, because the causes were fixed after each). Of 120 new bills that are only a picture, 110 were right and 10 were not `VALID`.
+Since photos can be opened directly, all of them read for the first time:
+
+| New made-up documents | Number | Right | Not `VALID` | `VALID` with something wrong or missing |
+|---|---|---|---|---|
+| Digital PDFs with 4 tricks | 1,200 | 1,194 | 5 | 1 |
+| Scans with 200 DPI | 400 | 341 | 55 | 4 |
+| Scans with 400 DPI | 220 | 192 | 24 | 4 |
+| Photos of a phone | 234 | 219 | 15 | 0 |
+| Small photos, 1,600 pixels | 234 | 198 | 35 | 1 |
+
 The causes of the wrong ones are fixed, but the next new PDFs can bring others, and so can real documents.
 
 `eval_holdout` prints totals only, no names. If you fix a rule because of a file in `tests/pdfs/`, that file is no longer a blind test. This has happened to the first 62 files: they were opened to find
 out what goes wrong, so an honest score needs new ones.
 
-Peak memory, measured by `tests/test_memory.py`: 73 MB for digital PDFs, 388 MB for scans, 1,340 MB with the language model.
+Peak memory, measured by `tests/test_memory.py`: 73 MB for digital PDFs, 395 MB for scans, 1,342 MB with the language model. A photo takes about 5 seconds on a computer with 12 processors that has nothing else to do.
 
 ## Limits
 
 - Other kinds of documents, such as delivery notes, credit memos, pay slips or time sheets, come out as `UNKNOWN` and are never `VALID`.
 - Scans are read less well than digital PDFs, above all blurred ones: spaces, "O" and "0", "œ", or a lone digit are sometimes lost. What is visibly missing
   or unsure gives `INCOMPLETE` with a note "Not readable on the scan".
-- The input is always a PDF. A picture file (JPG, PNG) must be put into one first.
+- A picture file is one page. Several photos of one bill are not put together. HEIC, the usual format of an iPhone, is not supported: save it as JPG first.
+- Small photos, such as those that a messenger has made smaller, are read less well than the original ones.
+- On a scan, a line of text that OCR does not see at all leaves no trace. If it is the last line of a long item name, the name is too short and the document can still be `VALID`.
 - A stock list on a scan is always `INCOMPLETE`, because it has no total that could prove the numbers.
 - Languages: English and French, with the words used in Canada, too. Documents in other languages are never `VALID`.
 
