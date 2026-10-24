@@ -879,6 +879,15 @@ def test_a_gross_total_that_is_the_net_total_does_not_go_unnoticed(label):
     assert document.gross_total == 20 or document.metadata.audit_status == "INCOMPLETE"
 
 
+def test_a_list_price_with_a_discount_below_joined_headings():
+    row = lambda *texts: rows_of([(x, t) for x, t in zip((40, 100, 250, 330, 400, 450, 500), texts)])[0]
+    pages = [router.Page(1, True, [row("1", "Oak chair", "705", "77.61 £", "15.0", "65.97 £", "46,508.85 £"), row("2", "Paint", "2", "9.00", "10.00", "20.00")])]
+    values = heuristics.Values(["77.61", "46,508.85", "20.00"])
+    items = [LineItem(description="Oak chair", quantity=705, unit_price=65.97, line_total=46508.85), LineItem(description="Paint", quantity=2, unit_price=10, line_total=20)]
+    heuristics.listPrices(items, pages, values)
+    assert [(i.unit_price, i.discount_percent) for i in items] == [(77.61, 15), (10, None)]
+
+
 def test_a_dashed_line_is_no_text():
     line = [([[x, 50], [x + 5, 50], [x + 5, 60], [x, 60]], "-", 0.9) for x in range(50, 400, 60)]
     name = [([[50, 70], [150, 70], [150, 80], [50, 80]], "Oak chair", 0.9)]

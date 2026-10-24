@@ -1,5 +1,6 @@
 import re
 from collections import Counter
+from itertools import permutations
 from ..labels import fold
 from .constants import MONTHS, OTHER_WORDS, OUR_WORDS
 from .fields import findAmounts, findNumber, findType
@@ -107,6 +108,23 @@ def leftOut(items, pages, columns, values):
                 if re.search(r"[^\W\d]", word) and len(word) < 20 and "%" not in word and not values.currency(word) and values.number(word) is None and not any(squash(word) in v for v in own) and not (word == "f" and values.pounds):
                     found.append(f"the text {word} beside item {n}")
     return found
+
+def listPrices(items, pages, values):
+    """Read "77.61 | 15.0 | 65.97" as a price of 77.61 less 15 %, if the headings did not tell and the math fits."""
+    rows = [r for p in pages for r in p.rows]
+    for item in items:
+        if None in (item.quantity, item.unit_price, item.line_total) or item.discount_percent or item.discount or item.price_per:
+            continue
+        for row in rows:
+            numbers = [n for c in row.cells if (n := values.number(re.sub(r"[$€£%]", "", c.text).strip())) is not None]
+            if item.unit_price not in numbers or item.line_total not in numbers:
+                continue
+            found = {(a, b) for a, b in permutations(numbers, 2) if 0 < b < 100 and a > item.unit_price and abs(a * (1 - b / 100) - item.unit_price) <= 0.0051}
+            if len(found) == 1:
+                price, percent = found.pop()
+                if item.model_copy(update={"unit_price": price, "discount_percent": percent}).addsUp():
+                    item.unit_price, item.discount_percent = price, percent
+            break
 
 def above(blocks, table):
     """The rows before the first item. Below the items, a "Date" can belong to a payment."""

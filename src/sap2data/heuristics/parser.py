@@ -7,7 +7,7 @@ from .columns import Column, Line, fit, twoNames
 from .constants import CARRY, FOREIGN, OTHER_KIND
 from .currency import SIGN_ONLY, findCurrency
 from .discovery import discover, itemsFromGrid
-from .documents import above, foreign, leftOut, readTwice, withoutNumber
+from .documents import above, foreign, leftOut, listPrices, readTwice, withoutNumber
 from .fields import _likeVendor, findAmounts, findBoth, findInSentences, findLabelled, findNumber, findPlaceAndDate, findType, identifier, isTotal, segments
 from .roles import isFree, rowFits
 from .tables import Table
@@ -138,6 +138,7 @@ def parse(pages, source):
         notes.append(f"{UNSURE}: a word seems to stick to the document_number {header['document_number']}")
     tier = "OCR_HEURISTIC" if any(p.scanned for p in pages) else "VECTOR_HEURISTIC"
     if tier == "OCR_HEURISTIC":  # what OCR overlooked must not go unnoticed
+        listPrices(items, pages, values)
         for item in items:
             if not re.search(r"\w", item.item_no or "x"):  # a faint "1" can look like a "-"
                 item.item_no = None
