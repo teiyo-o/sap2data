@@ -68,7 +68,7 @@ h3 { font-size: 13.5px; margin: 18px 0 6px; }
 table { border-collapse: collapse; width: 100%; }
 th { text-align: left; font-weight: 400; font-size: 12.5px; color: var(--soft); padding: 0 6px 4px 0; white-space: nowrap; }
 td { padding: 0 4px 4px 0; vertical-align: top; }
-td input { min-width: 52px; field-sizing: content; } td.wide input { min-width: 150px; max-width: 340px; }
+td input { min-width: 52px; field-sizing: content; } td.wide input { min-width: 150px; max-width: 220px; text-overflow: ellipsis; }
 .number input, .number th, input.number { text-align: right; font-variant-numeric: tabular-nums; }
 td button { padding: 5px 9px; }
 #notes { margin: 0; padding-left: 18px; color: var(--soft); }
@@ -207,6 +207,7 @@ function field(doc, name, key, read, changes, label, doubted) {
   input.dataset.key = key;
   if (label) input.setAttribute("aria-label", label);
   const mark = () => {
+    input.title = input.value.length > 25 ? input.value : "";
     const problem = doc.problems[key], changed = name in changes;
     input.classList.toggle("wrong", !!problem);
     input.classList.toggle("changed", changed && !problem);
