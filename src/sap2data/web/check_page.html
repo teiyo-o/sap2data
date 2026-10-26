@@ -24,6 +24,7 @@ button.main { background: var(--accent); border-color: var(--accent); color: var
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 header { display: flex; align-items: center; gap: 12px; padding: 9px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
 header h1 { font-size: 16px; margin: 0; }
+#dollar { color: var(--soft); white-space: nowrap; } #dollar select { border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--ink); padding: 4px 6px; margin-left: 4px; }
 header p { margin: 0; color: var(--soft); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 main { flex: 1; min-height: 0; display: grid; grid-template-columns: 210px minmax(280px, 1fr) minmax(430px, 1.25fr); }
 main > * { min-height: 0; min-width: 0; }
@@ -81,6 +82,7 @@ td button { padding: 5px 9px; }
 <header>
   <h1>sap2data</h1>
   <p id="say" role="status"></p>
+  <label id="dollar" title="Many bills print only &quot;$&quot;. Your choice counts if nothing on the bill tells which dollar it is.">A lone "$" means <select><option value="">not certain</option><option>CAD</option><option>USD</option></select></label>
   <button id="next" hidden>Next one to check</button>
   <button id="add" class="main" hidden>Add bills</button>
   <input id="files" type="file" accept=".pdf,.jpg,.jpeg,.png" multiple hidden>
@@ -261,7 +263,7 @@ function status() {
   const notes = meta.confidence_notes.filter(n => !doc.to_settle.includes(n) && !(meta.audit_status !== "VALID" && inBanner(n)));
   $("notes").replaceChildren(...notes.map(n => make("li", {}, readable(n))));
   $("notes").hidden = $("notes-title").hidden = !notes.length;
-  $("saved").textContent = !doc.saved ? "" : doc.asSaved === undefined || doc.asSaved === JSON.stringify(doc.edits) ? `Saved as ${doc.saved}` : `Changed since it was saved as ${doc.saved}`;
+  $("saved").textContent = !doc.saved ? "" : !doc.changed_since ? `Saved as ${doc.saved}` : `Changed since it was saved as ${doc.saved}`;
   for (const input of $("result").querySelectorAll("[data-key]")) input.mark();
   for (const button of $("save").querySelectorAll("button")) button.disabled = bad > 0 && !button.textContent.startsWith("Undo");
 }
@@ -269,19 +271,19 @@ const inBanner = note => /^(Items |Quantity x price|Not found|Not certain: the d
 function because(doc) {
   const open = doc.to_settle.filter(n => !doc.edits.settled.includes(n)).length;
   const math = doc.checked.metadata.confidence_notes.filter(inBanner).map(readable);
-  return [...math, ...(open ? [`${open} ${open === 1 ? "thing" : "things"} to compare with the original.`] : [])];
+  const dollar = doc.checked.currency ? [] : doc.asks_dollar && !chosen ? ['Only "$" is printed. Choose at the top what it means, or type the currency.'] : doc.checked.metadata.confidence_notes.filter(n => n.startsWith("Only '$'"));
+  return [...math, ...dollar, ...(open ? [`${open} ${open === 1 ? "thing" : "things"} to compare with the original.`] : [])];
 }
 
 let timer;
 function later(wait = 400) { clearTimeout(timer); const at = shown; timer = setTimeout(() => check(at), wait); }
 async function check({bill, number, doc}, format = null) {
   clearTimeout(timer);
-  const mine = ++run, sent = JSON.stringify(doc.edits);
+  const mine = ++run;
   try {
     const data = await ask(`/bills/${bill.id}/documents/${number}`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({...doc.edits, save: format})});
     if (mine !== run && !format) return false;  // something newer is on its way
-    Object.assign(doc, {checked: data.checked, saved: data.saved, problems: {}});
-    if (format) doc.asSaved = sent;
+    Object.assign(doc, {checked: data.checked, saved: data.saved, changed_since: data.changed_since, problems: {}});
   } catch (e) {
     if (mine !== run && !format) return false;
     if (e.problems) doc.problems = e.problems; else $("say").textContent = e.message;
@@ -310,8 +312,26 @@ addEventListener("resize", size);
 addEventListener("dragover", e => { e.preventDefault(); document.body.classList.add("over"); });
 addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("over"); });
 addEventListener("drop", e => { e.preventDefault(); document.body.classList.remove("over"); if (e.dataTransfer.files.length) add(e.dataTransfer.files); });
+let chosen = "";
+$("dollar").querySelector("select").onchange = async e => {
+  const at = shown;
+  try {
+    if (at) await check(at);  // what was typed a moment ago
+    run++;  // an older answer must not come in later
+    const data = await ask("/settings", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({dollar: e.target.value || null})});
+    for (const one of data.bills) bills.find(b => b.id === one.id)?.docs.forEach((doc, n) => {
+      const {read, checked, asks_dollar, changed_since} = one.documents[n];  // what was typed stays
+      Object.assign(doc, {read, checked, asks_dollar, changed_since});
+    });
+    chosen = data.dollar || "";
+    list();
+    if (shown) result();
+    if (!data.kept) $("say").textContent = "This choice counts until the program is turned off.";
+  } catch (error) { e.target.value = chosen; $("say").textContent = error.message; }
+};
 ask("/bills").then(data => {
   canSave = data.can_save;
+  $("dollar").querySelector("select").value = chosen = data.dollar || "";
   for (const one of data.bills) { const bill = {name: one.name}; take(bill, one); bills.push(bill); }
   list();
   if (bills.length) show(bills[0], 0);

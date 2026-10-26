@@ -96,6 +96,8 @@ def page(tmp_path_factory):
     out = tmp_path_factory.mktemp("out")
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("SAP_PARSE_OUT", str(out))
+        settings = tmp_path_factory.mktemp("settings")
+        patch.setenv("SAP_PARSE_SETTINGS", str(settings))
         server = uvicorn.Server(uvicorn.Config(check_page.app, host="127.0.0.1", port=8124, log_level="error"))
         thread = threading.Thread(target=server.run)
         thread.start()
@@ -111,7 +113,7 @@ def page(tmp_path_factory):
                     return answer.status, answer.read(), answer.headers
             except urllib.error.HTTPError as e:
                 return e.code, e.read(), e.headers
-        ask.out = out
+        ask.out, ask.settings = out, settings
         yield ask
         server.should_exit = True
         thread.join()
@@ -139,6 +141,36 @@ def test_a_bill_from_the_drop_to_the_file(page):
     assert (page.out / "my_bill.json").read_text() == "of somebody else"
     assert json.loads((page.out / "my_bill (2).json").read_text(encoding="utf-8"))["vendor_id"] == "V-2"
     assert b"vendor_id: V-2" in page(where + "?format=yaml")[1]
+
+
+def test_the_choice_for_a_lone_dollar_sign(page, tmp_path):
+    from tests.test_synthetic import small_bill
+    small_bill(tmp_path / "a.pdf", sign="$")
+    content = (tmp_path / "a.pdf").read_bytes()
+    choose = lambda value: json.loads(page("/settings", {"dollar": value})[1])
+    first, second = (json.loads(page(f"/bills?name={n}.pdf&llm=false", content)[1]) for n in ("one", "two"))
+    documents = lambda: {b["name"]: b["documents"][0] for b in json.loads(page("/bills")[1])["bills"]}
+    assert first["documents"][0]["asks_dollar"] and documents()["one.pdf"]["checked"]["metadata"]["audit_status"] == "INCOMPLETE"
+    where = f"/bills/{second['id']}/documents/0"
+    typed = json.loads(page(where, {"header": {"currency": "cad", "vendor_id": "V-1"}, "save": "json"})[1])
+    assert typed["checked"]["metadata"]["audit_status"] == "VALID" and not typed["changed_since"]
+
+    answer = choose("USD")
+    assert answer["kept"] and answer["dollar"] == "USD" and json.loads((page.settings / "settings.json").read_text()) == {"dollar": "USD"}
+    one, two = documents()["one.pdf"], documents()["two.pdf"]
+    assert one["checked"]["currency"] == "USD" and one["checked"]["metadata"]["audit_status"] == "VALID" and not one["asks_dollar"]
+    assert two["checked"]["currency"] == "CAD" and two["checked"]["vendor_id"] == "V-1"  # what a person typed for this bill counts more
+    assert json.loads((page.out / "two.json").read_text(encoding="utf-8"))["currency"] == "CAD"
+    assert json.loads(page("/bills?name=three.pdf&llm=false", content)[1])["documents"][0]["read"]["currency"] == "USD"
+
+    page(f"/bills/{first['id']}/documents/0", {"save": "json"})
+    choose("CAD")
+    one = documents()["one.pdf"]
+    assert one["checked"]["currency"] == "CAD" and one["changed_since"]  # the file still says USD, and the page tells so
+    assert json.loads((page.out / "one.json").read_text(encoding="utf-8"))["currency"] == "USD"
+    choose(None)
+    assert documents()["one.pdf"]["checked"]["metadata"]["audit_status"] == "INCOMPLETE" and documents()["two.pdf"]["checked"]["currency"] == "CAD"
+    assert page("/settings", {"dollar": "EUR"})[0] == 422 and page("/settings", {"dollar": "CAD"}, X_Sap2data="")[0] == 403
 
 
 def test_files_that_cannot_be_read(page):

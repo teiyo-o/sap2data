@@ -3,7 +3,7 @@
     uvicorn sap2data.web.check_page:app --host 127.0.0.1 --port 8000
 
 For one person on this computer: there is no login, and only pages of this computer are answered.
-Files are kept in a temporary folder until the program ends. Results are saved in the folder SAP_PARSE_OUT.
+Files are kept in a temporary folder until the program ends. Results are saved in the folder SAP_PARSE_OUT, and the choice what a lone "$" means in SAP_PARSE_SETTINGS.
 """
 import os
 import re
@@ -22,6 +22,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from sap2data import ParseError, exporter, ocr, parse_documents
+from sap2data import dollar as lone_dollar
 from sap2data.review import ReviewError, review, toSettle
 
 MAX_BYTES = 50 * 1024 * 1024
@@ -35,6 +36,8 @@ app = FastAPI(title="sap2data check page", docs_url=None, redoc_url=None, openap
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])  # another website must not reach this one under its own name
 one_at_a_time = threading.Lock()  # keeps the memory below the limit
 saving = threading.Lock()
+choosing = threading.Lock()
+choice = {"dollar": lone_dollar.read()}
 folder = tempfile.TemporaryDirectory(prefix="sap2data-")
 bills = OrderedDict()  # id -> Bill
 
@@ -46,11 +49,21 @@ class Bill:
         self.checked = list(documents)
         self.corrections = [None] * len(documents)  # what the person typed so far
         self.saved = [None] * len(documents)
+        self.written = [None] * len(documents)  # the document that is in the saved file
 
     def asJson(self, key):
         return {"id": key, "name": self.name, "pages": self.pages,
-                "documents": [{"read": d.model_dump(mode="json"), "checked": c.model_dump(mode="json"), "to_settle": toSettle(d), "corrections": typed, "saved": s.name if s else None}
-                              for d, c, typed, s in zip(self.documents, self.checked, self.corrections, self.saved)]}
+                "documents": [{"read": d.model_dump(mode="json"), "checked": c.model_dump(mode="json"), "to_settle": toSettle(d), "corrections": typed, "saved": s.name if s else None,
+                               "changed_since": s is not None and c != w, "asks_dollar": lone_dollar.isOpen(d)}
+                              for d, c, typed, s, w in zip(self.documents, self.checked, self.corrections, self.saved, self.written)]}
+
+    def choose(self, dollar):
+        """Read a lone "$" as this dollar. What the person typed stays, and is checked again."""
+        for n, document in enumerate(self.documents):
+            self.documents[n] = settled = lone_dollar.settle(document, dollar)
+            if settled is not document:
+                typed = self.corrections[n] or {"header": {}, "items": None, "settled": []}
+                self.checked[n] = review(settled, typed["header"], typed["items"], typed["settled"])
 
 
 class Line(BaseModel):
@@ -63,6 +76,10 @@ class Corrections(BaseModel):
     items: list[Line] | None = None
     settled: list[str] = []
     save: Literal["json", "yaml"] | None = None
+
+
+class Settings(BaseModel):
+    dollar: Literal["CAD", "USD"] | None
 
 
 @app.middleware("http")
@@ -87,7 +104,18 @@ def health():
 
 @app.get("/bills")
 def allBills():
-    return {"can_save": _out() is not None, "bills": [bill.asJson(key) for key, bill in list(bills.items())]}
+    return {"can_save": _out() is not None, "dollar": choice["dollar"], "bills": [bill.asJson(key) for key, bill in list(bills.items())]}
+
+
+@app.post("/settings")
+def changeSettings(settings: Settings):
+    """Choose what a lone "$" means, also for the bills that are here already. Saved files stay as they are."""
+    with choosing:
+        choice["dollar"] = settings.dollar
+        kept = lone_dollar.save(settings.dollar)
+        for bill in list(bills.values()):
+            bill.choose(settings.dollar)
+    return {**allBills(), "kept": kept}
 
 
 @app.post("/bills")
@@ -107,7 +135,7 @@ def _read(content, name, llm):
     path.write_bytes(content)
     try:
         with one_at_a_time:
-            documents = parse_documents(path, use_llm=llm)
+            documents = parse_documents(path, llm, choice["dollar"])
             pages = _show(path, key)
     except ParseError as e:
         _remove(key)
@@ -119,7 +147,9 @@ def _read(content, name, llm):
     for document in documents:
         document.metadata.source_file = name
     size = sum(p.stat().st_size for p in Path(folder.name).glob(f"{key}_*.jpg"))
-    bills[key] = Bill(name, size, pages, documents)
+    with choosing:
+        bills[key] = Bill(name, size, pages, documents)
+        bills[key].choose(choice["dollar"])  # it can have changed while the file was read
     while len(bills) > 1 and sum(b.size for b in list(bills.values())) > MAX_KEPT:
         _remove(bills.popitem(last=False)[0])
     return bills[key].asJson(key)
@@ -167,6 +197,11 @@ def picture(key: str, number: int):
 @app.post("/bills/{key}/documents/{number}")
 def check(key: str, number: int, corrections: Corrections):
     """The document with the corrections, checked again, and saved if that is asked for."""
+    with choosing:  # not while the bills change to another dollar
+        return _check(key, number, corrections)
+
+
+def _check(key, number, corrections):
     bill = _bill(key)
     if not 0 <= number < len(bill.documents):
         raise HTTPException(404, "There is no such document")
@@ -179,7 +214,9 @@ def check(key: str, number: int, corrections: Corrections):
     bill.corrections[number] = {"header": corrections.header, "items": [{"was": n, "changes": {}} for n in range(len(document.items))] if items is None else items, "settled": corrections.settled}
     if corrections.save:
         bill.saved[number] = _save(bill, number, document, corrections.save)
-    return {"checked": document.model_dump(mode="json"), "saved": bill.saved[number].name if bill.saved[number] else None}
+        bill.written[number] = document
+    return {"checked": document.model_dump(mode="json"), "saved": bill.saved[number].name if bill.saved[number] else None,
+            "changed_since": bill.saved[number] is not None and document != bill.written[number]}
 
 
 @app.get("/bills/{key}/documents/{number}")

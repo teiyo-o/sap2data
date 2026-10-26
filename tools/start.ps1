@@ -5,6 +5,7 @@ param([switch]$NoBrowser, [switch]$NoWait)
 $ErrorActionPreference = 'Stop'
 $home_ = Split-Path $PSScriptRoot
 $name = 'sap2data-page'
+$output = Join-Path (Get-Location).Path 'output'
 $model = 'qwen2.5-1.5b-instruct-q4_k_m.gguf'
 $modelHash = '6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e'
 $modelUrl = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/$model"
@@ -63,15 +64,21 @@ if ($labels -notmatch ('"sap2data\.version":"' + [regex]::Escape($version) + '"'
 $running = Read-Docker inspect -f '{{.Image}}' $name
 if ($running -and $running -ne (Read-Docker image inspect -f '{{.Id}}' sap2data)) { $null = Test-Docker stop $name; $running = '' }  # from before an update
 if ($running) {
+  # A running page keeps the output folder from its original launch.
+  $mounts = Read-Docker inspect -f '{{json .Mounts}}' $name | ConvertFrom-Json
+  $output = ($mounts | Where-Object { $_.Destination -eq '/out' }).Source
   $port = (Read-Docker port $name 8000).Split(':')[-1]
 } else {
-  $output = Join-Path $home_ 'output'; $models = Join-Path $home_ 'models'
+  $models = Join-Path $home_ 'models'; $settings = Join-Path $home_ 'settings.json'
   $null = New-Item -ItemType Directory -Force $output, $models
+  if (-not (Test-Path -LiteralPath $settings)) {
+    Set-Content -LiteralPath $settings -Value '{"dollar": null}' -Encoding Ascii
+  }
   $used = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | ForEach-Object { $_.Port }
   $port = 8000..8020 | Where-Object { $used -notcontains $_ } | Select-Object -First 1
   $ErrorActionPreference = 'Continue'
   $null = & docker run -d --rm --name $name -p "127.0.0.1:${port}:8000" --memory 2g --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true `
-    -e SAP_PARSE_OUT=/out -v "${output}:/out" -v "${models}:/app/models:ro" --entrypoint uvicorn sap2data sap2data.web.check_page:app --host 0.0.0.0 --log-level warning
+    -e SAP_PARSE_OUT=/out -e SAP_PARSE_SETTINGS=/app -v "${output}:/out" -v "${settings}:/app/settings.json" -v "${models}:/app/models:ro" --entrypoint uvicorn sap2data sap2data.web.check_page:app --host 0.0.0.0 --log-level warning
   if ($LASTEXITCODE -ne 0) { Stop-WithMessage 'The page could not be started. The lines above say why.' }
   $ErrorActionPreference = 'Stop'
 }
@@ -85,7 +92,7 @@ while ($true) {
 if (-not $NoBrowser) { Start-Process $address }
 Write-Host ''
 Write-Host "sap2data is on: $address" -ForegroundColor Green
-Write-Host "Saved results are in $(Join-Path $home_ 'output')"
+Write-Host "Saved results are in $output"
 if ($NoWait) { exit 0 }
 $null = Read-Host 'Press Enter to turn it off'
 $null = Test-Docker stop $name
