@@ -32,7 +32,7 @@ class Sheet:
     def __init__(self, wide, high, font):
         self.file = io.BytesIO()
         self.c, self.high = canvas.Canvas(self.file, pagesize=(wide, high), invariant=1), high
-        self.fonts = {False: font, True: {"Helvetica": "Helvetica-Bold", "Times-Roman": "Times-Bold"}[font]}
+        self.fonts = {False: font, True: {"Helvetica": "Helvetica-Bold", "Times-Roman": "Times-Bold", "Courier": "Courier-Bold"}[font]}
 
     def text(self, x, y, value, side="left", bold=False, size=9):
         self.c.setFont(self.fonts[bold], size)
