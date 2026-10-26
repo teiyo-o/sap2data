@@ -19,6 +19,7 @@ Every bill stands next to its original. What the program is not sure of is marke
 - The saved file says what a person changed and what was there before.
 - A number that can mean two things, such as "1,234", is refused: write 1234.00 or 1.2340.
 - A result never replaces a file that comes from another bill.
+- **A lone "$"**: choose once at the top whether it means CAD or USD. The choice is kept for the next time and also changes the bills that are open, but not what you typed or files that are already saved.
 - The page has no login and can only be opened on this computer. Bills are kept until the page is turned off, or until about 200 MB of newer ones have come in.
 
 ## Command line
@@ -29,6 +30,7 @@ Every bill stands next to its original. What the program is not sure of is marke
 ./sap-parse photo.jpg                                  # a photo or a screenshot of one page
 ./sap-parse folder/ --out output/                      # a whole folder, one file per document
 ./sap-parse folder/ --out output/ --no-llm             # faster, without the language model
+./sap-parse folder/ --out output/ --dollar CAD         # what a lone "$" means: CAD, USD or none. Without it, the choice of the check page counts
 ```
 
 `./sap-parse` runs the program in Docker, without network, and builds the image the first time (some minutes). Messages go to stderr, the result to stdout or to files.
@@ -108,6 +110,7 @@ These things are never guessed. The field stays `null`, or a note says "Not cert
 
 - **A date such as 05/06/2026**, if neither another date nor the country tells which part is the month.
 - **An amount with only "$"**, if no tax (TPS, TVQ, HST, QST) and no address in Canada or the USA tells which dollar it is. A delivery to Canada proves nothing, because foreign shops deliver there too.
+  You can choose CAD or USD once, on the check page or with `--dollar`. Then such a bill can be `VALID`, and a note says that the dollar comes from your choice. What the bill itself says always counts more, and the "$" stays unclear if the bill names something that speaks against your choice, such as Canada and you chose USD.
 - **An item without a name**, or a text that could belong to two items.
 - **A printed label** of the vendor number, the net total or the gross total without a value that belongs to it.
 - **Two totals** that differ by less than 1.00, such as before and after rounding, if the labels do not tell which one counts.
@@ -124,6 +127,7 @@ A stock list has no total to compare with, so its `VALID` only means that nothin
 from sap2data import parse_documents, parse_pdf   # after: pip install .   (Python 3.11 or 3.12)
 document = parse_pdf("invoice.pdf")                     # a pydantic model. An error if the file holds several documents
 documents = parse_documents("scans.pdf")                # a list
+documents = parse_documents("scans.pdf", dollar="CAD")  # what a lone "$" means, if nothing on the bill tells
 
 from sap2data.review import review                      # the corrections of a person, checked again
 document = review(document, {"gross_total": "2 661 140,05"})
@@ -132,7 +136,7 @@ document = review(document, {"gross_total": "2 661 140,05"})
 ```bash
 # Web service (UiPath, n8n, webhooks): POST a PDF, JPG or PNG to http://localhost:8000/parse. It has no login, so keep it on this computer
 docker run --rm -p 127.0.0.1:8000:8000 --memory 2g -v "$PWD/models:/app/models:ro" --entrypoint uvicorn sap2data sap2data.web.api:app --host 0.0.0.0
-curl -F file=@invoice.pdf "http://localhost:8000/parse?format=yaml"
+curl -F file=@invoice.pdf "http://localhost:8000/parse?format=yaml&dollar=CAD"
 
 # JSON results into a database
 python -m tools.json_to_sqlite output/ sap.db
