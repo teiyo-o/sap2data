@@ -12,7 +12,7 @@ from tools.json_to_sqlite import load
 from tests.generators.generate_hard import TRICKS, make_hard, mixture
 from tests.generators.generate_pictures import FORMS, make_photo, make_picture
 from tests.generators.generate_synthetic import make
-from sap2data import ParseError, cli, exporter, heuristics, labels, llm_fallback, ocr, parse_documents, parse_pdf, router
+from sap2data import ParseError, cli, dollar, exporter, heuristics, labels, llm_fallback, ocr, parse_documents, parse_pdf, router
 from sap2data.schemas import LineItem, SapDocument
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -246,14 +246,16 @@ def test_api():
     pdf = (ROOT / "tests" / "samples" / "invoice_en_ruled.pdf").read_bytes()
     meta = json.loads(post(pdf))["metadata"]
     assert meta["source_file"] == "a.pdf" and meta["audit_status"] == "VALID"
-    assert "document_number:" in post(pdf, "&format=yaml")
+    assert "document_number:" in post(pdf, "&format=yaml") and json.loads(post(pdf, "&dollar=USD"))["metadata"]["audit_status"] == "VALID"
+    with pytest.raises(urllib.error.HTTPError, match="422"):
+        post(pdf, "&dollar=EUR")
     with pytest.raises(urllib.error.HTTPError, match="422"):
         post(b"nothing")
     server.should_exit = True
 
 
 def test_real_documents_stay_out_of_git_and_out_of_the_image():
-    assert {"pdfs/", "*.gguf"} <= set((ROOT / ".gitignore").read_text().split())
+    assert {"pdfs/", "/settings.json", "*.gguf"} <= set((ROOT / ".gitignore").read_text().split())
     if (ROOT / ".dockerignore").exists():
         assert "pdfs" in (ROOT / ".dockerignore").read_text().split()
 
@@ -360,6 +362,58 @@ def small_bill(path, sign="", lines=(), **more):
 def test_a_dollar_sign_needs_a_proof(lines, currency, tmp_path):
     document = small_bill(tmp_path / "a.pdf", sign="$", lines=lines)
     assert document.currency == currency and document.metadata.audit_status == ("VALID" if currency else "INCOMPLETE")
+
+
+@pytest.mark.parametrize("lines, choice, currency", [
+    ([], "CAD", "CAD"), ([], "USD", "USD"), ([], None, None),
+    (["Springfield, IL 62704"], "CAD", "USD"), (["TPS 123456789 RT0001"], "USD", "CAD"),  # the document itself counts more
+    (["Springfield, IL 62704", "Hamilton ON L8P 1A1"], "CAD", None), (["Dayton, OH 45402", "Sydney, Australia"], "USD", None), (["Sydney, Australia"], "USD", None),  # it speaks of two
+    (["Ship To:", "12 Lake Road", "Toronto, Canada"], "CAD", "CAD"), (["Ship To:", "12 Lake Road", "Toronto, Canada"], "USD", None),
+    (["1 USD = 1.37 CAD"], "CAD", None),
+])
+def test_the_choice_for_a_lone_dollar_sign(lines, choice, currency, tmp_path):
+    small_bill(tmp_path / "a.pdf", sign="$", lines=lines)
+    document = parse_pdf(tmp_path / "a.pdf", False, choice)
+    assert document.currency == currency and document.metadata.audit_status == ("VALID" if currency else "INCOMPLETE")
+    assert any("was chosen in the settings" in n for n in document.metadata.confidence_notes) == (currency is not None and currency == choice)
+
+
+def test_the_choice_changes_nothing_else(tmp_path):
+    for sign, lines, currency in (("€", (), "EUR"), ("", ("GBP",), "GBP"), ("", (), None), ("US$", (), "USD")):
+        plain = small_bill(tmp_path / "a.pdf", sign=sign, lines=lines)
+        assert plain.currency == currency and parse_pdf(tmp_path / "a.pdf", False, "CAD") == plain
+    small_bill(tmp_path / "a.pdf", sign="$", date="05/06/2026")
+    unclear = parse_pdf(tmp_path / "a.pdf", False, "USD")  # a choice is no proof of how a date is written
+    assert unclear.document_date is None and unclear.metadata.audit_status == "INCOMPLETE"
+    with pytest.raises(ValueError):
+        parse_pdf(tmp_path / "a.pdf", False, "EUR")
+
+
+def test_the_choice_can_be_changed_and_taken_back(tmp_path):
+    plain = small_bill(tmp_path / "a.pdf", sign="$")
+    canadian = dollar.settle(plain, "CAD")
+    assert dollar.isOpen(plain) and not dollar.isOpen(canadian) and canadian.metadata.audit_status == "VALID"
+    assert dollar.settle(canadian, "USD") == dollar.settle(plain, "USD") and dollar.settle(canadian, None) == plain
+    assert dollar.settle(canadian, "CAD") is canadian and plain.currency is None
+
+
+def test_the_choice_is_kept_for_the_command_line(tmp_path, monkeypatch, capsys):
+    pdf, settings = tmp_path / "a.pdf", tmp_path / "settings"
+    small_bill(pdf, sign="$")
+
+    def currency(*more):
+        assert cli.main([str(pdf), "--no-llm", *more]) == 0
+        return json.loads(capsys.readouterr().out)["currency"]
+    monkeypatch.delenv("SAP_PARSE_SETTINGS", raising=False)
+    assert currency() is None and currency("--dollar", "USD") == "USD" and not dollar.save("CAD")
+    monkeypatch.setenv("SAP_PARSE_SETTINGS", str(settings))
+    assert currency() is None and not dollar.save("CAD")  # there is no such folder
+    settings.mkdir()
+    assert dollar.save("CAD") and currency() == "CAD" and currency("--dollar", "USD") == "USD" and currency("--dollar", "none") is None
+    for broken in ("", "[]", '{"dollar": "EUR"}', "{}", "null"):
+        (settings / "settings.json").write_text(broken)
+        assert dollar.read() is None and currency() is None
+    assert dollar.save(None) and dollar.read() is None
 
 
 @pytest.mark.parametrize("date, lines, value", [

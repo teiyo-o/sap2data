@@ -13,6 +13,7 @@ from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.responses import Response
 
 from sap2data import ParseError, SapDocument, exporter, parse_documents
+from sap2data import dollar as lone_dollar
 
 MAX_BYTES = 50 * 1024 * 1024
 app = FastAPI(title="sap2data")
@@ -25,7 +26,7 @@ def health():
 
 
 @app.post("/parse", response_model=SapDocument | list[SapDocument])
-def parse(file: UploadFile, format: Literal["json", "yaml"] = "json", llm: bool = True):
+def parse(file: UploadFile, format: Literal["json", "yaml"] = "json", llm: bool = True, dollar: Literal["CAD", "USD"] | None = None):
     content = file.file.read(MAX_BYTES + 1)
     if len(content) > MAX_BYTES:
         raise HTTPException(413, "The file is larger than 50 MB")
@@ -34,7 +35,7 @@ def parse(file: UploadFile, format: Literal["json", "yaml"] = "json", llm: bool 
         path.write_bytes(content)
         try:
             with one_at_a_time:
-                documents = parse_documents(path, use_llm=llm)
+                documents = parse_documents(path, llm, dollar or lone_dollar.read())
         except ParseError as e:
             raise HTTPException(422, str(e).replace("upload.pdf", "The file")) from None
     for document in documents:

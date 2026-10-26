@@ -1,6 +1,6 @@
 """How well are real bills read? Compares the program with the results that a person checked and saved on the check page.
 
-    python -m tests.scoring.score_checked BILLS CHECKED [--half fix|test] [--names] [--no-llm]
+    python -m tests.scoring.score_checked BILLS CHECKED [--half fix|test] [--names] [--no-llm] [--dollar CAD|USD]
 
 BILLS is a folder with PDF, JPG or PNG files, CHECKED the folder with the saved JSON files. Prints counts only, no names or values.
 --half: the files are split in two halves that never change. Look for mistakes in "fix" only, and keep "test" closed until the end.
@@ -13,7 +13,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from sap2data import ParseError, parse_many
+from sap2data import ParseError, dollar, parse_many
 from sap2data.cli import KINDS
 
 FIELDS = ("document_number", "document_type", "document_date", "vendor_id", "currency", "net_total", "tax_amount", "other_charges", "gross_total")
@@ -64,6 +64,7 @@ def main(argv=None):
     parser.add_argument("--half", choices=("fix", "test"))
     parser.add_argument("--names", action="store_true")
     parser.add_argument("--no-llm", action="store_true")
+    parser.add_argument("--dollar", choices=dollar.CHOICES, default=dollar.read(), help="what a lone '$' means, as in sap-parse")
     args = parser.parse_args(argv)
     if args.names and args.half != "fix":
         parser.error("--names needs --half fix, because the other half has to stay closed")
@@ -71,7 +72,7 @@ def main(argv=None):
     paths = [p for p in sorted(Path(args.bills).iterdir()) if p.suffix.lower() in KINDS and (not args.half or half_of(p.name) == args.half)]
     known = [p for p in paths if p.name in checked]
     results = defaultdict(list)
-    for path, result in parse_many(known, use_llm=not args.no_llm):
+    for path, result in parse_many(known, not args.no_llm, args.dollar):
         results[path].append(result)
     counts, fields = Counter(), Counter()
     for path, got in results.items():

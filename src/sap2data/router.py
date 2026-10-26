@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pdfplumber
 
+from . import dollar as lone_dollar
 from . import heuristics, llm_fallback, ocr
 
 MIN_TEXT = 20  # a page with fewer characters is a scan
@@ -69,18 +70,20 @@ def readPages(path):
             yield content
 
 
-def parse_many(paths, use_llm=True):
+def parse_many(paths, use_llm=True, dollar=None):
     """Yield (path, SapDocument or ParseError) for many PDFs and pictures. A file that holds several documents comes several times in a row.
 
     Documents that need the language model come last. It is loaded for the first question, and stays until the end or the next scan.
+    dollar: "CAD" or "USD", what a lone "$" means if the document does not tell. None: then the currency stays empty.
     """
+    lone_dollar.check(dollar)
     waiting = []
     try:
         for path in paths:
             try:
                 pages = list(readPages(path))
                 heuristics.rebuild(pages)
-                found = [(heuristics.parse(part, Path(path).name), part) for part in heuristics.splitDocuments(pages)]
+                found = [(lone_dollar.settle(heuristics.parse(part, Path(path).name), dollar), part) for part in heuristics.splitDocuments(pages)]
             except ParseError as e:
                 yield path, e
                 continue
@@ -113,17 +116,17 @@ def _improve(waiting):
             yield path, document
 
 
-def parse_documents(path, use_llm=True):
+def parse_documents(path, use_llm=True, dollar=None):
     """Read one PDF, JPG or PNG and return its documents, a list of SapDocument. For many files use parse_many(), which loads the language model only once."""
-    results = [result for _, result in parse_many([path], use_llm)]
+    results = [result for _, result in parse_many([path], use_llm, dollar)]
     if isinstance(results[0], ParseError):
         raise results[0]
     return results
 
 
-def parse_pdf(path, use_llm=True):
+def parse_pdf(path, use_llm=True, dollar=None):
     """Read a PDF that holds one document and return a SapDocument."""
-    documents = parse_documents(path, use_llm)
+    documents = parse_documents(path, use_llm, dollar)
     if len(documents) > 1:
         raise ParseError(f"{Path(path).name} holds {len(documents)} documents: use parse_documents()")
     return documents[0]

@@ -9,21 +9,23 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$here/pyproject.toml")
 mount() { printf 'type=bind,"src=%s","dst=%s"%s' "${1//\"/\"\"}" "${2//\"/\"\"}" "${3:+,$3}"; }
 
 if [[ ${1:-} == --page ]]; then  # the check page, until Ctrl+C
-  port=${2:-8000}; mkdir -p "$here/output" "$here/models"
-  echo "sap2data is on: http://localhost:$port   (Ctrl+C turns it off)   Saved results: $here/output" >&2
+  port=${2:-8000}; mkdir -p "$PWD/output" "$here/models"
+  [[ -f $here/settings.json ]] || printf '%s\n' '{"dollar": null}' > "$here/settings.json"
+  echo "sap2data is on: http://localhost:$port   (Ctrl+C turns it off)   Saved results: $PWD/output" >&2
   exec docker run --rm --init -p "127.0.0.1:$port:8000" --memory 2g --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
-    --user "$(id -u):$(id -g)" -e SAP_PARSE_OUT=/out --mount "$(mount "$here/output" /out)" --mount "$(mount "$here/models" /app/models readonly)" \
+    --user "$(id -u):$(id -g)" -e SAP_PARSE_OUT=/out -e SAP_PARSE_SETTINGS=/app --mount "$(mount "$PWD/output" /out)" --mount "$(mount "$here/settings.json" /app/settings.json)" --mount "$(mount "$here/models" /app/models readonly)" \
     --entrypoint uvicorn sap2data sap2data.web.check_page:app --host 0.0.0.0 --log-level warning
 fi
 
 mounts=() args=() n=0 out=
 [[ -d $here/models ]] && mounts+=(--mount "$(mount "$here/models" /app/models readonly)")
+[[ -f $here/settings.json ]] && mounts+=(-e SAP_PARSE_SETTINGS=/app --mount "$(mount "$here/settings.json" /app/settings.json readonly)")
 while (($#)); do
   case $1 in
-    --out=*|--format=*) set -- "${1%%=*}" "${1#*=}" "${@:2}"; continue ;;
+    --out=*|--format=*|--dollar=*) set -- "${1%%=*}" "${1#*=}" "${@:2}"; continue ;;
     -o|--out) [[ $# -ge 2 ]] || { echo "error: $1 needs a folder" >&2; exit 2; }
       mkdir -p "$2"; out=${2%/}; mounts+=(--mount "$(mount "$(realpath "$2")" /out)"); args+=(-o /out); shift ;;
-    -f|--format) args+=("$1" "${2:-}"); if (($# > 1)); then shift; fi ;;
+    -f|--format|--dollar) args+=("$1" "${2:-}"); if (($# > 1)); then shift; fi ;;
     -*) args+=("$1") ;;
     *) if [[ -e $1 ]]; then
          path=$(realpath "$1"); n=$((n + 1))

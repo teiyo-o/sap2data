@@ -1,5 +1,6 @@
 pdfs
 output
+settings.json
 models
 *.gguf
 .git

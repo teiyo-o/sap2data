@@ -4,7 +4,7 @@ import sys
 from itertools import groupby
 from pathlib import Path
 
-from . import exporter
+from . import dollar, exporter
 from .router import ParseError, parse_many
 
 
@@ -30,6 +30,7 @@ def main(argv=None):
     parser.add_argument("-o", "--out", metavar="FOLDER", help="write one file per document there: NAME.json, or NAME_1.json, NAME_2.json for a PDF with several documents")
     parser.add_argument("--stdout", action="store_true", help="print the result (the default without --out)")
     parser.add_argument("--no-llm", action="store_true", help="never use the language model (Tier 3)")
+    parser.add_argument("--dollar", choices=(*dollar.CHOICES, "none"), help="what a lone '$' means if the document does not tell (default: the choice of the check page. Without one, or with none, the currency stays empty)")
     args = parser.parse_args(argv)
 
     results, failed, names = {}, 0, {}
@@ -40,7 +41,7 @@ def main(argv=None):
         while name in names.values():
             name, n = f"{path.stem}_{n}", n + 1
         names[path] = name
-    for path, group in groupby(parse_many(paths, use_llm=not args.no_llm), key=lambda pair: pair[0]):
+    for path, group in groupby(parse_many(paths, not args.no_llm, dollar.read() if args.dollar is None else None if args.dollar == "none" else args.dollar), key=lambda pair: pair[0]):
         documents = [result for _, result in group]
         try:
             for number, document in enumerate(documents, 1):

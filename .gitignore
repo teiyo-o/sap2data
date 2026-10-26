@@ -1,6 +1,7 @@
 # Real company documents and everything made from them: never commit
 pdfs/
 output/
+/settings.json
 # The language model
 *.gguf
 __pycache__/
