@@ -182,7 +182,7 @@ The causes of the wrong ones are fixed, but the next new PDFs can bring others, 
 `eval_holdout` prints totals only, no names. If you fix a rule because of a file in `tests/pdfs/`, that file is no longer a blind test. This has happened to the first 62 files: they were opened to find
 out what goes wrong, so an honest score needs new ones.
 
-Peak memory, measured by `tests/test_memory.py`: 73 MB for digital PDFs, 395 MB for scans, 1,342 MB with the language model. A photo takes about 5 seconds on a computer with 12 processors that has nothing else to do.
+Peak memory, measured by `tests/test_memory.py`: 73 MB for digital PDFs, 395 MB for scans, 1,342 MB with the language model. A photo takes 2 to 4 seconds on a computer with 12 processors that has nothing else to do, and about 11 if the language model is asked, too.
 
 ## Limits
 
