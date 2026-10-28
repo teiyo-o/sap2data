@@ -21,6 +21,8 @@ UNEVEN = 0.85  # the paper is this much darker in one place than in another
 
 MAX_PICTURE = 100_000_000  # pixels. Larger pictures would need too much memory
 
+SMALL_PICTURE = 900  # pixels on the long side. A page needs more to be readable
+
 CLOSER = 1.15  # look again at the original if it has this many times more pixels in a row
 
 READER = Path(__file__).resolve().parent / "ocr_model"  # reads French accents. The one in the OCR package does not
@@ -70,13 +72,17 @@ def readPicture(path):
     """The same as readScan() for a photo or a screenshot, JPG or PNG."""
     import cv2
 
-    original = _onlyText(_openPicture(path))
+    whole = _openPicture(path)
+    small = f"The picture is very small ({whole.shape[1]} x {whole.shape[0]} pixels). A larger one can be read much better" if max(whole.shape[:2]) < SMALL_PICTURE else None
+    original = _onlyText(whole)
+    del whole
     long = max(original.shape[:2])
     size = min(MAX_PIXELS / long, 3.0)  # a small picture is made larger, but not more than this
     image = cv2.resize(original, None, fx=size, fy=size, interpolation=cv2.INTER_AREA if size < 1 else cv2.INTER_CUBIC) if size != 1 else original
     closer = lambda x0, y0, x1, y1: original[int(y0 / size):int(y1 / size) + 1, int(x0 / size):int(x1 / size) + 1]
     found, doubts = _ocrWords(image, closer if 1 / size > CLOSER else None)
-    return _asRows(found, doubts, 0, 842 / max(image.shape[:2]))  # as if it were a page of the size A4
+    rows, notes, doubts = _asRows(found, doubts, 0, 842 / max(image.shape[:2]))  # as if it were a page of the size A4
+    return rows, [small, *notes] if small else notes, doubts
 
 def _onlyText(image):
     """Without the table around the paper, so that the text gets more pixels. The whole picture if there is little to cut off."""
@@ -369,7 +375,8 @@ def _cutAtLines(image, boxes, others=None):
         (x0, top), (x1, bottom) = box.min(axis=0), box.max(axis=0)
         size, wide = float(np.linalg.norm(box[3] - box[0])), float(np.linalg.norm(box[1] - box[0]))
         places, behind = [], []
-        for n, x, y, w, h in drawn:
+        on_dark = ink[max(0, int(top)):int(bottom) + 1, max(0, int(x0)):int(x1) + 1].mean() > 0.5 * 255  # between white letters, the coloured background looks like dark lines
+        for n, x, y, w, h in () if on_dark else drawn:
             if h > 1.3 * size and y < top + 0.25 * size and y + h > bottom - 0.25 * size and x + w > x0 and x < x1 + 1.2 * size:
                 middle = min(max(int((top + bottom) / 2), y), y + h - 1)
                 across = np.flatnonzero(marks[middle, x:x + w] == n)
@@ -401,9 +408,16 @@ def _findLone(image, boxes):
     flat = cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((1, int(high * 1.5)), np.uint8))
     flat &= ~cv2.morphologyEx(flat, cv2.MORPH_OPEN, np.ones((max(4, int(high * 0.25)), 1), np.uint8))
     ink[cv2.dilate(flat, np.ones((5, 3), np.uint8)) > 0] = 0
-    del tall, flat
+    area = np.ones((max(9, int(high * 1.2)), max(5, int(high * 0.45))), np.uint8)  # dark and higher than a line of text: a coloured background
+    solid = cv2.dilate(cv2.morphologyEx(ink, cv2.MORPH_OPEN, area), np.ones((5, 5), np.uint8)) > 0
     for box in boxes:
+        (x0, top), (x1, bottom) = np.maximum(box.min(axis=0), 0).astype(int), box.max(axis=0).astype(int) + 1
+        if ink[top:bottom, x0:x1].mean() > 0.5 * 255:  # white letters: what is dark around and between them is the background
+            more = int(0.6 * (bottom - top))
+            ink[max(0, top - more):bottom + more, max(0, x0 - more):x1 + more] = 0
         cv2.fillPoly(ink, [box.astype(np.int32)], 0)
+    ink[solid] = 0
+    del tall, flat, solid
     # Drawn lines go first. Then the letters of one word grow together
     _, marks, stats, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
     wide, tall, area = stats[:, 2], stats[:, 3], stats[:, 4]
