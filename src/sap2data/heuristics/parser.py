@@ -1,4 +1,5 @@
 import re
+from itertools import permutations
 from .. import labels
 from ..labels import fold
 from ..schemas import TOLERANCE, UNREADABLE, UNSURE, Metadata, SapDocument
@@ -24,6 +25,11 @@ def parse(pages, source):
     table = Table(values)
     blocks = [(p.number, table.read(p)) for p in pages]
     items = table.items()
+    if not items:  # "Description" and "Total" are the only columns of some bills
+        small = Table(values, two=True)
+        rest = [(p.number, small.read(p)) for p in pages]
+        if small.lines and {c.name for c in small.columns} == {"description", "line_total"}:
+            table, blocks, items = small, rest, small.items()
     names = {c.name for c in table.columns or []}
 
     unknown = table.unknown
@@ -70,6 +76,8 @@ def parse(pages, source):
         unknown = unknown | {f"no name was found for item {', '.join(nameless[:5])}"}
     if unknown and kind != "STOCK_LIST":
         notes.append(f"{UNSURE}: {', '.join(sorted(unknown)[:5])}")
+    if kind == "INVOICE" and (taxes := [str(n) for n, i in enumerate(items, 1) if i.quantity is None and i.unit_price is None and i.description and (labels.amountLabel(i.description) or ("",))[0] in ("tax_amount", "net_total", "gross_total")]):
+        notes.append(f"{UNSURE}: item {', '.join(taxes[:5])} looks like a tax or a total")
     if foreign(texts):
         notes.append(FOREIGN)
     if kind == "OTHER":
@@ -111,6 +119,10 @@ def parse(pages, source):
         if spoken := totalInSentence(blocks, found, items, values):
             found["gross_total"] = sorted(found.get("gross_total", []) + spoken, key=lambda f: f.rank)
         header |= pickTotals(found, items, kind)
+        goods = round(sum(i.line_total or 0 for i in items), 2)
+        if header.get("net_total") is None and goods and None not in (header.get("tax_amount"), header.get("gross_total")) and not header.get("other_charges") and abs(goods + header["tax_amount"] - header["gross_total"]) <= 0.005 and any(
+                values.number(r.cells[-1].text) == goods and len(r.cells) > 1 and set((idea := labels.ideas(r.cells[-2].text))[0]) and set(idea[0]) <= {"total", "amount", "subtotal", "net"} and not idea[1] for _, rows in blocks for r in rows):
+            header["net_total"] = goods  # "Somme": the math tells that it is the total before the taxes
         if printed := [f.value for f in found.get("gross_total", []) if f.rank < 1]:
             if header.get("gross_total") is not None and 0.005 < min(abs(p - header["gross_total"]) for p in printed) < 1:
                 notes.append(f"{UNSURE}: the total could be {min(printed, key=lambda p: abs(p - header['gross_total'])):.2f}, too")
@@ -119,7 +131,20 @@ def parse(pages, source):
         if kind != "PAYMENT_ADVICE" and (better := totalsByMath(blocks, items, values, header)):
             header |= better
             notes.append("Totals with unknown labels were found by sum of items + tax = total")
+        if kind != "PAYMENT_ADVICE" and items and header.get("tax_amount") is None and header.get("gross_total") is not None:
+            base = header["gross_total"]
+            if any(0.005 < tax < 0.4 * base and abs(base + tax - both) <= 0.005 for _, rows in blocks for r in rows for n in [[n for _, some in segments(r, values) for n in some]] for tax, both in permutations(n, 2)):
+                notes.append(f"{UNSURE}: a tax and a larger total seem to be printed, too")
+        if kind != "PAYMENT_ADVICE" and items and not any(i.line_total for i in items) and not header.get("gross_total") and not header.get("net_total"):
+            notes.append(f"{UNSURE}: every amount is 0.00, as on a form that nobody filled in")
     scanned = any(p.scanned for p in pages)
+    if scanned and kind == "INVOICE" and header.get("tax_amount") is None:
+        lower = [below.cells[0].text for _, rows in blocks for row, below in zip(rows, rows[1:]) if len(below.cells) == 1 and below.top - row.bottom < 0.5 * row.height
+                 and any((m := labels.amountLabel(c.text.strip(" .:"))) and m[0] == "tax_amount" and below.cells[0].x0 > c.x1 and all(not re.search(r"\w", o.text) for o in row.cells[n + 1:]) for n, c in enumerate(row.cells))]
+        if header.get("net_total") and header["net_total"] == header.get("gross_total") and [values.number(t) for t in lower] == [0]:
+            header["tax_amount"] = 0.0  # a tax of 0.00 that stands a little lower than its label
+        elif lower:
+            notes.append(f"{UNSURE}: a label for a tax is printed, but its value was not found")
     if header["vendor_id"] is None and any(len(t.split()) < 14 and ({"vendor", "number"} <= set(labels.ideas(t)[0]) or {"vendor", "account"} <= set(labels.ideas(t)[0]) or scanned and 1 < len(t.split()) < 8 and "vendor" in labels.ideas(t)[0] and (len(t.split()) > 2 or not labels.ideas(t)[1])) for t in texts):
         notes.append(f"{UNSURE}: a label for the vendor number is printed, but its value was not found")
     elif scanned and header["vendor_id"] is None and any(_likeVendor(label) for t in texts for label in re.findall(r"^([^\d:]{8,40}?)\s*:?\s*\w*\d", t)):
@@ -128,13 +153,17 @@ def parse(pages, source):
         notes.append(f"{UNSURE}: a label for the net total is printed, but its value was not found")
     if kind in ("INVOICE", "PURCHASE_ORDER") and header["gross_total"] is None and any((m := labels.amountLabel(re.sub(r"\d.*", "", c.text).strip(" .:/"))) and m[0] == "gross_total" for _, rows in blocks for r in rows if len(r.cells) < 4 and re.search(r"\d[.,]\d\d", r.text) for c in r.cells):
         notes.append(f"{UNSURE}: a label for the gross total is printed, but its value was not found")  # the label can run into the amount
-    elif scanned and kind == "INVOICE" and header["gross_total"] is None and header["net_total"] and any(
+    elif kind == "INVOICE" and header["gross_total"] is None and header.get("tax_amount") is not None:
+        notes.append(f"{UNSURE}: a tax is printed, but no gross total was found")
+    elif kind == "INVOICE" and header["gross_total"] is None and header["net_total"] and any(
             len(r.cells) < 4 and re.search(r"\d[.,]\d\d\b", r.cells[-1].text) and (values.number(r.cells[-1].text) or 0) > header["net_total"] + 1 for _, rows in blocks for r in rows):
         notes.append(f"{UNSURE}: an amount larger than the net total is printed, and could be the gross total")
     elif scanned and kind == "INVOICE" and header["gross_total"] is None and header["net_total"] and sum(
             len(r.cells) == 2 and not re.search(r"\d", r.cells[0].text) and values.number(r.cells[1].text) == header["net_total"] for _, rows in blocks for r in rows) > 1:
         notes.append(f"{UNSURE}: the net total is printed twice, and one of them could be the gross total")
-    if scanned and re.search(r"\d[a-z]{3,}$", header["document_number"] or ""):
+    if re.match(r"[^\W\d_A-Z]{4}|\w[a-zà-ÿ]{4}", header["document_number"] or ""):
+        notes.append(f"{UNSURE}: a word seems to stick to the document_number {header['document_number']}")
+    elif scanned and re.search(r"\d[a-z]{3,}$", header["document_number"] or ""):
         notes.append(f"{UNSURE}: a word seems to stick to the document_number {header['document_number']}")
     tier = "OCR_HEURISTIC" if any(p.scanned for p in pages) else "VECTOR_HEURISTIC"
     if tier == "OCR_HEURISTIC":  # what OCR overlooked must not go unnoticed
@@ -145,8 +174,10 @@ def parse(pages, source):
         goods = {"item_no", "material"} if "description" not in names and items and all(i.description for i in items) else set()  # "Item" was the heading of the goods
         goods = {name for name in goods if not any(getattr(i, name) for i in items)}
         gaps = [f"{name} of item {n}" for name in ("item_no", "material", "description") if name in names - goods for n, item in enumerate(items, 1) if not getattr(item, name) and not (name == "item_no" and n - 1 in withoutNumber(items))]
-        if kind in ("INVOICE", "PURCHASE_ORDER") and items and all(i.quantity is None and i.unit_price is None for i in items):
+        if kind in ("INVOICE", "PURCHASE_ORDER") and items and all(i.quantity is None and i.unit_price is None for i in items) and not (table.two and all(len(line.row.cells) == 2 for line in table.lines if line.row)):
             gaps.append("quantity and price of all items")
+        if re.fullmatch(r"N[o°º]?\d+", header["document_number"] or "") and any((m := re.fullmatch(rf"(.*[^\W\d].*?)\W+{header['document_number']}\W*", t)) and "number" not in labels.ideas(m[1])[0] for t in texts):
+            gaps.append("document_number (the N can belong to its label)")  # "Invoice N 4711" without its space
         if re.match(r"P0", header["document_number"] or ""):
             gaps.append("document_number (O or 0)")
         if header["currency"] in ("EUR", "GBP") and note == SIGN_ONLY:
@@ -159,6 +190,11 @@ def parse(pages, source):
                     gaps.append(f"{name} of item {n}")
             if any(re.search(r"\d[.,]\d\d$", w) and values.number(w) in totals for w in (item.description or "").split()):  # a total that slipped into a name
                 gaps.append(f"description of item {n}")
+        heads = [fold(w) for c in table.columns or [] if c.name in ("description", "material") for w in c.heading.split()]
+        for n, item in enumerate(items, 1):
+            first, last = ((item.description or "").split() or [""])[0], ((item.description or "").split() or [""])[-1]
+            if last in ("L", "l", "I", "|", "[", "]") or len(first) > 2 and n == 1 and any(h.endswith(fold(first)) and h != fold(first) for h in heads):
+                gaps.append(f"description of item {n}")  # a drawn line looks like an "L", and "ption" is the rest of "Description"
         gaps += [f"unit of item {n}" for n, item in enumerate(items, 1) if re.search(r"\d|\s[Il|]$", item.unit or "")]  # "EA 1": the line between two columns
         units = [n for n, item in enumerate(items, 1) if item.unit]
         if "unit" not in names and len(units) < len(items) / 2:  # a speck beside a number looks like a letter
@@ -175,6 +211,7 @@ def parse(pages, source):
         gaps += readTwice(header, items, [d for p in pages for d in p.doubts], values)
         gaps += leftOut(items, pages, table.columns, values)
         if gaps:
+            gaps = list(dict.fromkeys(gaps))
             notes.append(f"{UNREADABLE}: {', '.join(gaps[:10])}{' and more' if len(gaps) > 10 else ''}")
     return SapDocument(**header, items=items, metadata=Metadata(source_file=source, pages=len(pages), first_page=pages[0].number, extraction_tier=tier, confidence_notes=notes))
 

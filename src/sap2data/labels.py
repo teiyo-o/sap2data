@@ -10,8 +10,8 @@ from functools import lru_cache, wraps
 IDEAS = {
     "number": "no nr num number numbers numero numeros n # code codes id",
     "date": "date dated dates dt",
-    "issued": "issued issue run printed created prepared emission emise emis etablie etabli creation creee cree imprimee imprime edition editee",
-    "invoice": "invoice inv invoiced invoices invoicing billing billed bill bills facture factures facturation facturee facturees facturer",
+    "issued": "etablissement made fait faite generated issued issue run printed created prepared emission emise emis etablie etabli creation creee cree imprimee imprime edition editee",
+    "invoice": "facturez invoice inv invoiced invoices invoicing billing billed bill bills facture factures facturation facturee facturees facturer",
     "order": "order orders po purchase purchasing commande commandes achat achats",
     "document": "document documents doc docs piece pieces voucher vouchers",
     "payment": "payment payments remittance paiement paiements avis advice notification reglement reglements",
@@ -19,7 +19,8 @@ IDEAS = {
     "customer": "customer customers client clients buyer cliente acheteur debtor",
     "account": "account accounts acct compte comptes",
     "delivery": "delivery deliver delivered livraison livraisons livre livree livres livrees shipment ship shipped arrival receipt expedie expediee expedition reception",
-    "due": "due echeance until exigible",
+    "due": "owing due echeance until exigible",
+    "balance": "balance solde",
     "reference": "reference references ref refs",
     "currency": "currency currencies curr devise devises monnaie",
     "total": "total totals totale totaux totales ttl sum somme sommes general generale",
@@ -27,13 +28,13 @@ IDEAS = {
     "goods": "goods merchandise marchandise marchandises",
     "item": "item items position positions pos poste postes line lines ligne lignes",
     "product": "article articles material materials materiel materiels materiale product products produit produits sku part parts",
-    "text": "description descriptions desc designation designations denomination libelle libelles details detail particulars service services short prestation prestations travaux work",
+    "text": "travail description descriptions desc designation designations denomination libelle libelles details detail particulars service services short prestation prestations travaux work",
     "net": "net nets nette ht",
-    "subtotal": "subtotal subtotals soustotal",
+    "subtotal": "partiel partial subtotal subtotals soustotal",
     "base": "base basis taxable imposable",
     "tax": "tax taxes vat gst hst pst qst rst tps tvq tvp tvh tva taxe sgst cgst igst",
     "without": "without excl exclusive excluding excluded ex before hors avant sans",
-    "with": "with incl including inclusive included avec dont compris comprise incluse inclus incluses",
+    "with": "comprises with incl including inclusive included avec dont compris comprise incluse inclus incluses",
     "gross": "gross brut brute bruts ttc",
     "final": "final finale grand end",
     "pay": "pay payable payables payer regler verser remit",
@@ -60,7 +61,7 @@ IDEAS = {
     "serial": "serial serie series lot lots batch batches",
     "added": "added ajoutee",  # "value added tax"
 }
-FILLERS = set("dela the for of our your you we us this my to be at in on a an is as from by and with all o s p le la les l de du des d en un une au aux sur chez votre vos notre nos nous vous ce cette et tous toutes par a fr mois euro euros dollar dollars canadian canadien canadiens aed ars aud bgn brl cad chf clp cny cop czk dkk eur gbp hkd huf idr ils inr jpy krw mxn myr nok nzd pen php pln ron rsd rub sar sek sgd thb try twd uah usd vnd zar".split())
+FILLERS = set("or ou done effectue effectues effectuee effectuees realise realises nature please dela the for of our your you we us this my to be at in on a an is as from by and with all o s p le la les l de du des d en un une au aux sur chez votre vos notre nos nous vous ce cette et tous toutes par a fr mois euro euros dollar dollars canadian canadien canadiens aed ars aud bgn brl cad chf clp cny cop czk dkk eur gbp hkd huf idr ils inr jpy krw mxn myr nok nzd pen php pln ron rsd rub sar sek sgd thb try twd uah usd vnd zar".split())
 # Small words that OCR glues to their neighbours
 GLUED = "of the for and your our to de du des la le les chez nous vous votre notre par no nr".split()
 SHORT = "qty qte vat tva tps tvq gst qst hst net ttc tax pos ref doc sku sum".split()
@@ -111,6 +112,8 @@ def _word(word):
     """The ideas in one word. None if it is unknown."""
     if word in KNOWN:
         return (KNOWN[word],)
+    if word in ("redaction", "redactions"):
+        return None  # writing, and not a misread "réduction"
     if word in FILLERS:
         return ()
     if word.endswith("s") and word[:-1] in KNOWN:
@@ -139,11 +142,17 @@ def _word(word):
 def ideas(text):
     """([the ideas in their order], number of unknown words)."""
     text = re.sub(r"(?:(?<=[a-z)])|(?<=GST|HST|PST|QST|VAT|TVA|TPS|TVQ|TVH))(?=(?:EUR|USD|GBP|CAD|CHF)\b)", " ", text)  # OCR: "Total netGBP"
+    text = re.sub(r"\b[dD][ûÛ][eE]?[sS]?\b", "due", text)  # without its accent, "dû" would be "du"
     text = re.sub(r"\bn\W{0,2}o\b\.?", "no ", re.sub(r"\bq\.?\s?t(e|y)\b", r"qt\1", fold(re.sub(r"[nN][°º]s\b", "no", text))))
+    text = re.sub(r"\b\d{9}\s?rt\s?\d{4}\b|\b\d{10}\s?tq\s?\d{4}\b", " ", text)  # the numbers under which a Canadian company collects GST and QST
+    text = re.sub(r"\bfact\b(?=\.|\W*n)", "facture ", text)
+    text = re.sub(r"\binc\b\.?(?=\s*(?:vat|tax|gst|hst)\b)", "incl ", text)
     text = re.sub(r"to ?be ?paid\b", "payable", text)
+    text = re.sub(r"\b(solde|montant|total|somme) du(?=\W*$)", r"\1 due", text)  # OCR: "Solde du"
     text = re.sub(r"\brou[a-z]d(?:ed|ing)?[ -]?off\b", "rounding", text)
     text = re.sub(r"\b[il1][nra]voice\b", "invoice", text)  # OCR: "lnvoice", "Iavoice"
     text = re.sub(r"\bi'(?=[aeiouh])", "l'", text)  # OCR: "I'article"
+    text = re.sub(r"\blssue", "issue", re.sub(r"(?<=\bdate)(?=d'[aeiouh])", " ", text))  # OCR: "Dated'émission/lssuedate"
     text = re.sub(r"\ba(?=payer\b|regler\b|verser\b)", "a ", text)  # OCR: "Apayer"
     text = re.sub(r"\bv\.?a\.?t\b\.?", "vat", text)
     text = re.sub(r"\bsous[ -]total|\bsub[ -]total", "subtotal", text)
@@ -182,10 +191,14 @@ def amountLabel(text):
     have = set(found)
     if re.search(r"\b(?:until|jusqu|avant le|no later than)\b", fold(text)):
         return None  # "Payable until" is the label of a date
+    if have == {"price", "net"} and not unknown:
+        return "net_total", 1  # "Prix HT"
     if unknown > 1 or not found or have & {"weight", "quantity", "stock", "customer", "vendor", "number", "account", "date", "price", "place", "unit", "deposit", "reference"}:
         return None
     rank, first = unknown, found[1] if found[0] == "plus" and len(found) > 1 else found[0]
     big = have & {"total", "amount", "gross", "pay", "final", "invoice", "net"}
+    if "balance" in have:  # what is still to be paid. A total that is printed, too, goes first
+        return ("gross_total", rank + 0.5) if have & {"due", "pay"} and have <= {"balance", "due", "pay", "total", "amount", "invoice", "currency", "final"} else None
     if "rounding" in have:
         return "rounding", rank
     if "group" in have:
@@ -247,6 +260,10 @@ def dateLabel(text, kind=None):
     found, unknown = ideas(text)
     have = set(found)
     other = {"INVOICE": {"order"}, "PURCHASE_ORDER": {"invoice"}}.get(kind, set())
+    if kind != "PURCHASE_ORDER" and re.fullmatch(r"\W*(?:facturee? le|facture du|invoiced on|invoice (?:of|from)|billed on)\W*", fold(text)):
+        return 0.5  # only a date can follow
+    if re.fullmatch(r"\W*le\s*:\s*", fold(text) + (":" if text.strip().lower() == "le" else "")):
+        return 3
     if unknown or not have & {"date", "issued"} or have - {"date", "issued", "invoice", "order", "document", "payment", "number"} or have & other:
         return None
     if have & {"invoice", "order", "document", "payment"}:
@@ -276,6 +293,9 @@ def columnLabel(text):
     have = set(found)
     if unknown or not have:
         return None
+    if {"without", "tax"} < have and have <= {"without", "tax", "total", "amount", "price", "unitary", "unit", "net", "item"}:  # "Total hors taxes" is the same as "Total HT"
+        found = [idea for idea in found if idea not in ("without", "tax")]
+        have = set(found)
     words = re.findall(r"[a-z]+", fold(text))
     if len(words) > 3 and len(set(words)) <= len(words) / 2:
         return None  # "Unit price Price unit" are two headings
@@ -289,6 +309,8 @@ def columnLabel(text):
         return "quantity"
     if {"rate", "product"} <= have:
         return None  # "Rate Article number" are two headings
+    if have == {"discount", "rate"}:
+        return "discount"
     if have & {"place", "movement", "delivery", "customer", "tax", "weight", "currency", "rate"}:
         return "other"
     if have == {"order"}:  # "Commandé": how many, or a number of an order. The math tells
@@ -305,7 +327,7 @@ def columnLabel(text):
         return "line_total" if have & {"total", "item"} else "unit_price"
     if "date" in have:
         return "date"
-    if have & {"amount", "total", "net", "gross"} and not have & {"number", "text", "quantity", "invoice", "document"} - ({"invoice"} if "amount" in have else set()):
+    if have & {"amount", "total", "net", "gross", "subtotal"} and not have & {"number", "text", "quantity", "invoice", "document"} - ({"invoice"} if "amount" in have else set()):
         return "line_total"
     if have & {"quantity", "stock"}:
         return "quantity" if "unit" not in have else None

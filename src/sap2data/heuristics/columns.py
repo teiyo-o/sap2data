@@ -94,8 +94,23 @@ def byWords(band):
             columns.append(c)
     return columns
 
-def findHead(rows, index, values):
-    """The columns if the heading of a table starts in this row, and the number of rows it takes: (score, columns, rows)."""
+def hintRows(rows, index):
+    """How many rows below this one only explain or translate its headings: every text in them stands in brackets, such as "(quantity)"."""
+    size, open_ = 0, []  # open_: where a bracket goes on in the next line
+    for before, row in zip(rows[index:], rows[index + 1:index + 4]):
+        over = lambda cell: any(a < cell.x1 and cell.x0 < b for a, b in open_)
+        marked = sum(c.text.startswith("(") or c.text.endswith(")") or over(c) for c in row.cells)
+        if row.top - before.bottom > 0.9 * before.height or marked < len(row.cells) and (marked < 3 or marked < 0.75 * len(row.cells) or re.search(r"\d", row.text)):  # OCR can lose a bracket
+            break
+        open_ = [(c.x0, c.x1) for c in row.cells if not c.text.endswith(")")]
+        size += 1
+    return 0 if open_ else size
+
+def findHead(rows, index, values, two=False):
+    """The columns if the heading of a table starts in this row, and the number of rows it takes: (score, columns, rows). two: "Description" and "Total" are enough."""
+    if hints := hintRows(rows, index):
+        score, columns, size = findHead([*rows[:index + 1], *rows[index + 1 + hints:]], index, values, two)
+        return score, columns, size + hints if size else 0
     best, strange = (0, None, 0), 99
     if len(rows[index].cells) == 1 and " " in rows[index].text and labels.titleLabel(rows[index].text):
         return best
@@ -117,11 +132,15 @@ def findHead(rows, index, values):
         for row in band:
             for cell in row.cells:
                 over = [s for s in stacks if cell.x0 < s[1] and s[0] < cell.x1]
-                merged = [min([cell.x0, *(s[0] for s in over)]), max([cell.x1, *(s[1] for s in over)]), " ".join([*(s[2] for s in over), cell.text])]
+                merged = [min([cell.x0, *(s[0] for s in over)]), max([cell.x1, *(s[1] for s in over)]), " ".join([*(s[2] for s in over), cell.text]), [*(p for s in over for p in s[3]), cell.text]]
                 stacks = [s for s in stacks if s not in over] + [merged]
         columns = []
-        for x0, x1, text in sorted(stacks):
+        for x0, x1, text, pieces in sorted(stacks):
             parts, length = splitHeading(text)
+            alone = [splitHeading(p)[0] for p in pieces] if len(pieces) > 1 and len(parts) != 1 else []
+            if alone and all(len(p) == 1 for p in alone):  # "HEURES" and below it "Units": one column in two languages
+                if len(same := {p[0][0] for p in alone} - ({"unit"} if any(p[0][0] == "quantity" for p in alone) else set())) == 1:
+                    parts = [(same.pop(), 0, length)]
             for name, a, b in parts:
                 columns.append(Column(name, x0 + (x1 - x0) * a / length, x0 + (x1 - x0) * b / length, text))
             if not parts:
@@ -151,11 +170,14 @@ def findHead(rows, index, values):
             for column in columns:
                 if column.name == "reference" and re.fullmatch(r"\W*pieces\W*", fold(column.heading)):
                     column.name = "quantity"  # "Pièces" beside a price: how many, and no document
+        prices = [c for c in columns if c.name == "unit_price"]
+        if len(prices) == 2 and not any(c.name == "line_total" for c in columns) and [bool({"unit", "unitary"} & set(labels.ideas(c.heading)[0]) or re.match(r"\W*p\W{0,2}u\b", fold(c.heading))) for c in prices] == [True, False]:
+            prices[1].name = "line_total"  # "PU HT" and then "Prix HT"
         known = {c.name for c in columns} - {None, "other", "date"}
         score, before, strange = worth(columns), strange, sum(c.name is None for c in columns)
         if size > 1 and strange <= before and best[1]:
             score = max(score, best[0])  # every word of the next line belongs to a heading
-        if score > best[0] - 0.01 and known & set(NUMERIC) and known & {"description", "material", "quantity", "unit_price", "reference"} and (len(known) >= 3 or len(columns) >= 3 and ({"line_total"} < known or {"quantity", "material"} <= known)):
+        if score > best[0] - 0.01 and known & set(NUMERIC) and known & {"description", "material", "quantity", "unit_price", "reference"} and (len(known) >= 3 or len(columns) >= 3 and ({"line_total"} < known or {"quantity", "material"} <= known) or two and size == 1 and known == {"description", "line_total"} and len(columns) == 2):
             best = (score, columns, size)
     return best
 

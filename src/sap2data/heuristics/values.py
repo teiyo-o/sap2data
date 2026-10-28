@@ -4,6 +4,10 @@ from datetime import date
 from ..labels import fold
 from .constants import CURRENCIES, MONEY_NAMES, MONTHS, SYMBOLS
 
+def month(name):
+    """The number of a month, also of a shortened one, or 0."""
+    return MONTHS.get(name) or MONTHS.get(name[:4]) or MONTHS.get(name[:3], 0)
+
 _SIGN = rf"(?:(?:{'|'.join(sorted(CURRENCIES))})(?![A-Za-z])|US\$|CA?\$|A\$|R\$|[€£$₹¥]|zł)"
 
 _NUMBER = re.compile(rf"\(?\s*([-−]?)\s*{_SIGN}?\s*\(?\s*([-−+]?)\s*(\d[\d.,'’\s]*?)\s*([-−]?)\s*\)?\s*{_SIGN}?\s*([-−]?)\s*\)?\*?")
@@ -13,6 +17,8 @@ _ID = re.compile(r"(?=[^\s]*\d)[A-Za-z0-9][A-Za-z0-9/_.\-]*[A-Za-z0-9]")
 _DATES = [re.compile(p) for p in (r"(\d{4})[-./](\d{1,2})[-./](\d{1,2})(?!\d)", r"(\d{1,2})\s?[-./]\s?(\d{1,2})\s?[-./]\s?(\d{4}|\d{2})(?!\d)",
                                   r"(\d{1,2})(?:st|nd|rd|th|er|\.)?[\s-]*([a-z]{3,10})\.?,?[\s-]*(?:')?(\d{4}|\d{2})(?![\d:.,])",
                                   r"([a-z]{3,10})\.?\s*(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})(?!\d)")]
+
+_TWO_MONTHS = re.compile(r"\b([a-z]{3,10})\.?\s?/\s?([a-z]{3,10})\b")
 
 # "Sunday, 24 May 2026"
 WEEKDAY = re.compile(r"(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|"
@@ -135,9 +141,12 @@ class Values:
     def date(self, text, whole=True):
         """(YYYY-MM-DD, is the order of day and month certain) or None."""
         folded = re.sub(r"([-./]\d) (\d[-./])", r"\1\2", fold(text))  # OCR: "18/1 1/2026"
+        folded = re.sub(r"(?<=[a-z\d])\s(?=[.,]\s)", "", folded)  # OCR: "18 September , 2024"
         folded = WEEKDAY.sub("", re.sub(r"(?<=[a-z][.,])(?=\d)", " ", folded.strip()))
         if re.search(r"\d[a-z]{3}|[a-z]{3}\d", folded):  # OCR: "lundi,28septembre 2026"
             folded = WEEKDAY.sub("", re.sub(r"(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z]{3})|(?<=[,.])(?=[a-z\d])", " ", folded))
+        folded = re.sub(r"(?<=\d)(st|nd|rd|th)\s*of\s*(?=[a-z]{3})", r"\1 ", folded)  # "18th of June 2021"
+        folded = _TWO_MONTHS.sub(lambda m: m[1] if month(m[1]) and month(m[1]) == month(m[2]) else m[0], folded)  # "30 AOÛT/AUG 2024"
         folded = re.sub(r"^(\d{1,2}[-./]\d{1,2}[-./]20\d\d)(?=[0-2]\d\W[0-5]\d\b)", r"\1 ", folded.strip())  # OCR: "11/04/202611:24"
         for n, pattern in enumerate(_DATES):
             match = pattern.match(folded.strip())
@@ -155,7 +164,7 @@ class Values:
                     sure = False  # "24/05/26" can begin with the year
             else:
                 day, name = (a, b) if n == 2 else (b, a)
-                d, m, y = int(day), MONTHS.get(name) or MONTHS.get(name[:4]) or MONTHS.get(name[:3], 0), int(c) + (2000 if len(c) == 2 else 0)
+                d, m, y = int(day), month(name), int(c) + (2000 if len(c) == 2 else 0)
             try:
                 return date(y, m, d).isoformat(), sure
             except ValueError:

@@ -4,17 +4,18 @@ from statistics import median
 from .. import labels
 from ..labels import fold
 from ..schemas import TOLERANCE, LineItem
-from .columns import Column, Line, byWords, countsUp, findHead, fit, isCount, isNote, settle, splitHeading, splitQuantity, withLineNumber, withMaterial, withUnit
+from .columns import Column, Line, byWords, countsUp, findHead, fit, hintRows, isCount, isNote, settle, splitHeading, splitQuantity, withLineNumber, withMaterial, withUnit
 from .constants import CARRY, NUMERIC
 from .fields import Found, isTotal, meaning, segments
-from .roles import discountInPercent, findRoles, fixQuantity, mathRows, rowFits, unknownColumns, withDiscounts
+from .roles import WHICH, discountInPercent, findRoles, fixQuantity, mathRows, rowFits, unknownColumns, wholeAndBroken, withDiscounts
 from .values import TO_READER
 
 class Table:
     """Collects the items of all pages."""
 
-    def __init__(self, values):
-        self.values, self.columns, self.upper, self.lines, self.open = values, None, None, [], False
+    def __init__(self, values, two=False):
+        """two: a table can have only two columns, the names and their amounts."""
+        self.values, self.columns, self.upper, self.lines, self.open, self.two = values, None, None, [], False, two
         self.unknown = set()  # what stands in columns that nobody understood
         self.starts = {}  # {page: rows of its items}
         self.recap = {}  # {name of an amount: Found}, from a table that sums up the taxes
@@ -49,7 +50,7 @@ class Table:
                 (self.upper, self.columns), self.open, waiting, last = levels, True, [], None
                 index += 2
                 continue
-            score, columns, size = findHead(rows, index, self.values)
+            score, columns, size = findHead(rows, index, self.values, self.two)
             # A later row can be the better start, when a line above the heading looks like a part of it
             if score and not any(findHead(rows, index + n, self.values)[0] > score for n in range(1, size)):
                 if not self.lines and self._isSummary(rows, index + size, columns):
@@ -71,6 +72,7 @@ class Table:
             texts, places = fit(row, self.columns, self.values)
             if self._soFar(row):
                 self._attach(waiting, None, last, row)
+                self.open = not (self.two and len(self.columns) == 2)  # with only names and amounts, nothing would tell a tax from an item
                 waiting, last, self.summed = [], None, True  # what follows does not belong to the item above it
                 outside.append(row)
                 continue
@@ -103,16 +105,26 @@ class Table:
             index += 1  # the title of this table
         text = " ".join(c.text for c in rows[index].cells)
         found = labels.ideas(text)[0]
-        if not self.lines or len(rows[index].cells) < 3 or found.count("tax") < 2 or set(found) & {"quantity", "price", "text"} or re.search(r"\d[.,]\d\d", text):
+        if not self.lines or len(rows[index].cells) < 3 or found.count("tax") < 2 and not ({"tax", "gross"} <= set(found) and set(found) & {"base", "net", "without"}) or set(found) & {"quantity", "price", "text"} or re.search(r"\d[.,]\d\d", text):
             return 0
         settle(self.lines, self.values)
         sums = {round(sum(self.values.number(line.texts[c]) or 0 for line in self.lines if c < len(line.texts)), 2) for c, column in enumerate(self.lines[-1].columns or self.columns) if column.name in (None, "line_total")} - {0}
+        index += hintRows(rows, index)
+        first = True
         for size, row in enumerate(rows[index + 1:index + 20], index - start + 2):
             numbers = [n for cell in row.cells if (n := self.values.number(cell.text)) is not None]
             if len(numbers) < 2:
+                if len(row.cells) == 1 and re.fullmatch(r"\d{1,2}(?:[.,]\d{1,3})?\s?%", row.text):
+                    first = False
+                    continue  # a rate that no item has
                 return 0
-            if size == index - start + 2:
-                continue  # the first row: a table of one row is the totals themselves
+            if (re.match(r"\W*total", fold(row.cells[0].text)) or labels.ideas(row.cells[0].text) == (["total"], 0)) and len(numbers) == 2:  # only the tax, and the sum with it
+                for net in (s for s in sums if abs(s + min(numbers) - max(numbers)) <= 0.005 and 0 < min(numbers) < 0.4 * s):
+                    self.recap = {"net_total": Found(net, -1, page), "tax_amount": Found(min(numbers), -1, page), "gross_total": Found(max(numbers), -1, page)}
+                    return size
+            if first:
+                first = False
+                continue  # a table of one row is the totals themselves
             for net in (s for s in sums if any(abs(n - s) <= 0.005 for n in numbers)):
                 taxes = {t for t in numbers for both in numbers if 0 < t < 0.4 * net and abs(net + t - both) <= 0.005}
                 if len(taxes) == 1:
@@ -272,6 +284,9 @@ class Table:
         roles = findRoles(columns, lines, self.values)
         percent = discountInPercent(columns, lines, roles, self.values)
         self.unknown |= unknownColumns(columns, lines, roles, self.values)
+        if {"quantity", "unit_price"} <= roles.keys() and columns[roles["quantity"]].name in (None, "price_per") and columns[roles["unit_price"]].name in (None, "price_per"):
+            if not wholeAndBroken([(line.texts[roles["quantity"]], line.texts[roles["unit_price"]]) for line in lines], self.values):
+                self.unknown.add(WHICH)  # 778 x 19 is the same as 19 x 778
         result = []
         named = roles.get("material", roles.get("item_no")) if "description" not in roles else None  # the name can stand below the code
         for line in lines:

@@ -29,7 +29,7 @@ def segments(row, values):
     """A row as [([parts of the label], [amounts])], so that several totals can stand in one row."""
     result, label, numbers = [], [], []
     for cell in row.cells:
-        words = re.sub(r"(?<=\d) (?=\d{3}(?!\d))", "\0", cell.text).split()
+        words = re.sub(r"(?<=\d) (?=\d{3}(?!\d))", "\0", re.sub(r"(?<=[a-z)])(?=[$€£]\s?\d)", " ", cell.text)).split()
         whole = values.number(cell.text) is not None
         part = []
         for n, word in enumerate(words):
@@ -253,9 +253,9 @@ def findPlaceAndDate(blocks, values):
                 if len(row.cells) > 1 and above and index and len(rows[index - 1].cells) > 1 and not re.search(r"\d", above[-1]) and values.date(cell.text):
                     labelled = True  # one of several labels with their values below them, but nobody knows what this one means
                     continue
-                match = re.fullmatch(r"(?:[A-ZÀ-Ý][^\d:,]{1,30},\s*(?:(?i:den|le|a|il|the|al)\s+)?)?(.*\d.*)", cell.text)
+                match = re.fullmatch(r"(?:[A-ZÀ-Ý][^\d:,]{1,30},\s*(?:(?i:den|le|a|il|the|al)\s+)?|(?i:le|the)\s*)?(.*\d.*)", cell.text)
                 if match and (day := values.date(match[1])) and re.fullmatch(r"\S+(?:\s\S+){0,4}", match[1]):
-                    placed = match.start(1) > 0
+                    placed = "," in cell.text[:match.start(1)]
                     if placed or number == 0:
                         found.setdefault(placed, []).append(Found(day, 4 if placed else 5, page))
     best = found.get(True) or (found.get(False) if not labelled else None) or []
@@ -264,6 +264,9 @@ def findPlaceAndDate(blocks, values):
 def spread(text):
     """"Invoice #4711" and "No.4711" with a space between the mark and the number."""
     text = re.sub(r"\s*#\s*(?=[A-Za-z]{0,5}[-/]?\d)", " # ", text).strip()
+    text = re.sub(r"(?<=[a-zé])(?=N(?:(?:[or]\.|[°º])\s?\S*\d|\s\d{3}))", " ", text)  # OCR: "InvoiceNo.4711"
+    text = re.sub(r"\b((?i:document|facture|invoice|bill|num|number|num[ée]ro)[.:]?)(?=[A-Z]{0,4}[-/]?\d{2})", r"\1 ", text)
+    text = re.sub(r"(?<![^\W\d])(n\.)(?=\d{3})", r"\1 ", text, flags=re.I)  # OCR: "Facture n.4711", "Invoice number4711"
     return re.sub(r"(?<![^\W\d])(n[°º]\.?|n[or]\.)(?=\S*\d)", r"\1 ", text, flags=re.I)
 
 def hasOwnLabel(row, at):
