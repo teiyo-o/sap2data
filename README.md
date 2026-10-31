@@ -146,7 +146,8 @@ python -m tools.json_to_sqlite output/ sap.db
 
 The rules were made with made-up documents only, with known answers: `tests/samples/` and `tests/generators/generate_synthetic.py` for usual layouts, and
 `tests/generators/generate_hard.py` for more than 100 difficult tricks, such as two-line headings, prices per 100, no headings, copies, rotated pages or misleading names.
-`tests/generators/generate_pictures.py` makes bills that are only a picture, with a table of taxes or with several discounts per line, and photos of bills that lie on a table. To make new ones:
+`tests/generators/generate_pictures.py` makes bills that are only a picture, with a table of taxes or with several discounts per line, and photos of bills that lie on a table.
+`tests/generators/generate_templates.py` makes bills in four layouts that people download as a template. To make new ones:
 
 ```bash
 mkdir -p hard && docker run --rm --user "$(id -u)" -v "$PWD/hard:/out" --entrypoint python sap2data -m tests.generators.generate_hard /out --first 1 --count 50 --mix 4
@@ -183,6 +184,18 @@ Since photos can be opened directly, all of them read for the first time:
 
 The causes of the wrong ones are fixed, but the next new PDFs can bring others, and so can real documents.
 
+The hardest test so far are four layouts that people download as a template and fill in (`tests/generators/generate_templates.py`), each with four sets of words. A set of words was read for the first time only after the sets before it were fixed:
+
+| Words of the four templates | Number | Right | Not `VALID` | `VALID` with something wrong or missing | After fixing the causes: right / not `VALID` / wrong |
+|---|---|---|---|---|---|
+| Second set, digital | 400 | 288 | 80 | 32 | 400 / 0 / 0 |
+| Second set, scans and photos | 140 | 97 | 35 | 8 | 130 / 10 / 0 |
+| Third set, digital, with unusual words | 400 | 170 | 192 | 38 | 387 / 13 / 0 |
+| Fourth set, digital, with unusual words | 400 | 196 | 190 | 14 | 367 / 33 / 0 |
+| Fourth set, scans and photos | 60 | 24 | 33 | 3 | 47 / 13 / 0 |
+
+So with words that it has never seen, the program still reads only about half of such bills completely, and a few of the others can be wrong although they are `VALID`. **Compare every bill with its original before you book it.** All of these are made-up bills. How it does on real ones of your own is not known: `score_checked` tells.
+
 `eval_holdout` prints totals only, no names. If you fix a rule because of a file in `tests/pdfs/`, that file is no longer a blind test. This has happened to the first 62 files: they were opened to find
 out what goes wrong, so an honest score needs new ones.
 
@@ -190,6 +203,8 @@ Peak memory, measured by `tests/test_memory.py`: 73 MB for digital PDFs, 395 MB 
 
 ## Limits
 
+- Labels in words that the program does not know are the most frequent reason for `INCOMPLETE` or `MATH_MISMATCH`, see the last table above.
+- A picture with less than 900 pixels on its long side can hardly be read, and the result says so.
 - Other kinds of documents, such as delivery notes, credit memos, pay slips or time sheets, come out as `UNKNOWN` and are never `VALID`.
 - Scans are read less well than digital PDFs, above all blurred ones: spaces, "O" and "0", "œ", or a lone digit are sometimes lost. What is visibly missing
   or unsure gives `INCOMPLETE` with a note "Not readable on the scan".
