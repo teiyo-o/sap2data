@@ -6,11 +6,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from tools.json_to_sqlite import load
 from tests.generators.generate_hard import TRICKS, make_hard, mixture
 from tests.generators.generate_pictures import FORMS, make_photo, make_picture
+from tests.generators.generate_templates import TEMPLATES
 from tests.generators.generate_synthetic import make
 from sap2data import ParseError, cli, dollar, exporter, heuristics, labels, llm_fallback, ocr, parse_documents, parse_pdf, router
 from sap2data.schemas import LineItem, SapDocument
@@ -655,7 +657,6 @@ def test_even_light_leaves_a_normal_scan_alone():
 
 
 def test_overlooked_text_is_found_and_a_line_is_not():
-    import numpy as np
     page = np.full((400, 1200, 3), 255, np.uint8)
     page[100:104, 50:1100] = 0  # a drawn line
     page[200:224, 60:320, :] = 0  # a word whose letters touch
@@ -665,6 +666,19 @@ def test_overlooked_text_is_found_and_a_line_is_not():
     found = ocr._findLone(page, seen)
     assert len(found) == 1 and found[0][:, 0].min() < 70 and found[0][:, 0].max() > 310
     assert ocr._inside(np.array([[62, 205], [90, 205], [90, 220], [62, 220]]), found[0]) and not ocr._inside(seen[0], found[0])
+
+
+def test_white_text_on_a_dark_band():
+    """The background between white letters is no drawn line and no text of its own."""
+    import cv2
+    page = np.full((400, 1200, 3), 255, np.uint8)
+    page[100:148, 50:1100] = (70, 30, 20)
+    for n in range(12):
+        cv2.putText(page, "Hl", (100 + 40 * n, 134), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2)
+    page[110:138, 600:1050] = (70, 30, 20)
+    box = np.array([[[95, 108], [590, 108], [590, 140], [95, 140]]], np.float32)
+    boxes, cuts = ocr._cutAtLines(page, box)
+    assert len(boxes) == 1 and cuts == [] and not len(ocr._findLone(page, box))
 
 
 @pytest.mark.parametrize("heading, two", [("Material Description", True), ("No. Material Description", True), ("Article Désignation", True), ("Référence Description de l'article", True), ("Description", False), ("No. Description", False), ("Material", False), ("Quantity Description", False)])
@@ -1029,6 +1043,44 @@ def test_several_discounts_and_price_conditions(form, tmp_path):
         assert (document.metadata.audit_status, document.other_charges) == (want["status"], want.get("other_charges")), (seed, document.metadata.confidence_notes)
 
 
+@pytest.mark.parametrize("form", TEMPLATES)
+@pytest.mark.parametrize("words", [2, 3])
+def test_templates_with_unusual_words_are_never_wrong(form, words, tmp_path):
+    """Not every word is known. But then the result must not be VALID."""
+    right = 0
+    for seed in range(1, 31):
+        pdf, want = TEMPLATES[form](seed, words)
+        (tmp_path / "new.pdf").write_bytes(pdf)
+        document = parse_pdf(tmp_path / "new.pdf", use_llm=False)
+        if document.metadata.audit_status == "VALID":
+            check(document, want)
+            assert want["status"] == "VALID" and (document.net_total, document.tax_amount) == (want["net_total"], want["tax_amount"]), seed
+        right += document.metadata.audit_status == want["status"]
+    assert right >= 18
+
+
+@pytest.mark.parametrize("form", TEMPLATES)
+@pytest.mark.parametrize("words", [0, 1])
+def test_templates_that_people_fill_in(form, words, tmp_path):
+    """The layouts of generate_templates.py, as digital PDFs."""
+    for seed in range(1, 26):
+        pdf, want = TEMPLATES[form](seed, words)
+        (tmp_path / "new.pdf").write_bytes(pdf)
+        document = parse_pdf(tmp_path / "new.pdf", use_llm=False)
+        check(document, want)
+        assert (document.metadata.audit_status, document.net_total, document.tax_amount) == (want["status"], want["net_total"], want["tax_amount"]), (seed, document.metadata.confidence_notes)
+
+
+@pytest.mark.parametrize("form,seed,long", [("banner", 1, 4032), ("legal", 7, 1600), ("letterhead", 2, 4032), ("freelance", 9, 1600)])
+def test_photos_of_these_templates(form, seed, long, tmp_path):
+    pdf, want = TEMPLATES[form](seed)
+    (tmp_path / "bill.pdf").write_bytes(pdf)
+    make_photo(tmp_path / "bill.pdf", tmp_path / "bill.jpg", seed, long)
+    document = parse_pdf(tmp_path / "bill.jpg", use_llm=False)
+    check(document, want)
+    assert document.metadata.audit_status == want["status"]
+
+
 @pytest.mark.parametrize("form,seed,width", [("tax_summary", 2, 1400), ("tax_summary", 8, 1000), ("conditions", 5, 1000), ("conditions", 1, 1400)])
 def test_a_bill_that_is_only_a_picture(form, seed, width, tmp_path):
     want = make_picture(tmp_path / "picture.pdf", form, seed, width)
@@ -1086,6 +1138,75 @@ def test_pictures_that_cannot_be_read(tmp_path, monkeypatch):
     monkeypatch.setattr(ocr, "MAX_PICTURE", 500_000)
     with pytest.raises(ParseError, match="too large"):
         parse_pdf(tmp_path / "whole.jpg")
+
+
+def test_a_very_small_picture_says_so(tmp_path):
+    picture, _ = bill(tmp_path)
+    picture.resize((picture.width * 400 // picture.height, 400)).save(tmp_path / "small.png")
+    assert any("picture is very small" in n for n in parse_pdf(tmp_path / "small.png", use_llm=False).metadata.confidence_notes)
+
+
+def test_a_form_that_nobody_filled_in_is_not_valid():
+    page = OnePage((0, [(40, "Harrow & Pike"), (400, "Invoice #1234567")]), (30, [(40, "Date: 2026-03-14")]), (45, [(40, "Currency: USD")]), (110, [(40, "Description"), (250, "Quantity"), (350, "Unit price"), (450, "Total")]),
+                   (130, [(40, "Item Description"), (250, "0"), (350, "0.00"), (450, "0.00")]), (200, [(350, "Total:"), (450, "0.00")]))
+    document = heuristics.parse([page], "x.pdf")
+    assert document.gross_total == 0 and document.metadata.audit_status == "INCOMPLETE" and any("nobody filled in" in n for n in document.metadata.confidence_notes)
+
+
+def lines_of(*lines):
+    """A page with one text or several cells per line."""
+    return OnePage(*((15 * n, [(x, t) for x, t in zip((40, 250, 350, 450) if len(line) != 2 else (40, 450), line)]) for n, line in enumerate(lines)))
+
+
+def test_a_printed_tax_without_a_final_total_is_not_valid():
+    head = (("Harrow & Pike", "Invoice #1234567"), ("Date: 2026-03-14",), ("Currency: USD",), ("Description", "Quantity", "Unit price", "Total"), ("Safety valve", "2", "10.00", "20.00"), ("Net total", "20.00"))
+    for tax in ("4.00", "0.00"):
+        document = heuristics.parse([lines_of(*head, ("VAT", tax), ("Zorblax", "24.00" if tax == "4.00" else "20.00"))], "x.pdf")
+        assert document.gross_total is not None or document.metadata.audit_status == "INCOMPLETE"
+
+
+def test_a_tax_is_no_item():
+    """A table with only names and amounts ends at the sum of its items, whatever its label says."""
+    document = heuristics.parse([lines_of(("Harrow & Pike", "Facture #1234567"), ("Date : 2026-03-14",), ("Description", "Montant"), ("Coupe de bois", "20,00 $"), ("Cours de piano", "80,00 $"), ("Total zorblax", "100,00 $"),
+                                          ("T.P.S. 830396967 RT0001", "5,00 $"), ("TVQ 9,975 % (9615787510 TQ0001)", "9,98 $"), ("Solde dû", "114,98 $"))], "x.pdf")
+    assert [i.description for i in document.items] == ["Coupe de bois", "Cours de piano"] and (document.tax_amount, document.gross_total) == (14.98, 114.98)
+
+
+def test_quantity_and_price_without_a_clear_heading_are_not_certain():
+    """778 x 19 is the same as 19 x 778."""
+    head = lambda a, b, x, y: heuristics.parse([lines_of(("Harrow & Pike", "Invoice #1234567"), ("Date: 2026-03-14",), ("Currency: USD",), ("Description", a, b, "Total"), ("Safety valve", x, y, "14782.00"), ("Total", "14782.00"))], "x.pdf")
+    assert head("Price each", "Count", "778", "19").items[0].quantity == 19
+    assert head("Zorblax", "Quux", "778", "19").metadata.audit_status != "VALID"
+
+
+@pytest.mark.parametrize("text, number", [("Facture n.6070368", "6070368"), ("Invoice number3518582", "3518582"), ("InvoiceNo.6374902", "6374902"), ("Invoice no. Document317", "317"), ("Invoice no. QC8884", "QC8884")])
+def test_a_label_that_sticks_to_the_number(text, number):
+    page = lines_of(("Harrow & Pike",), (text,), ("Date: 2026-03-14",), ("Currency: USD",), ("Description", "Quantity", "Unit price", "Total"), ("Safety valve", "2", "10.00", "20.00"), ("Total", "20.00"))
+    document = heuristics.parse([page], "x.pdf")
+    assert document.document_number == number or document.metadata.audit_status != "VALID"
+
+
+@pytest.mark.parametrize("label, field", [("Solde dû", "gross_total"), ("Balance due", "gross_total"), ("Montant dû", "gross_total"), ("Total inc. VAT", "gross_total"), ("Total partiel", "net_total"), ("Prix HT", "net_total"),
+                                          ("TVQ 9,975 % (9615787510 TQ0001)", "tax_amount"), ("Rédaction d'articles", None), ("Balance", None)])
+def test_more_labels_of_totals(label, field):
+    assert (labels.amountLabel(label) or (None,))[0] == field
+
+
+@pytest.mark.parametrize("label, name", [("Total hors taxes", "line_total"), ("Discount rate", "discount"), ("Taux de remise", "discount"), ("Taux de TVA", "other"), ("Sous-total", "line_total"), ("Produit ou service", "description")])
+def test_more_headings(label, name):
+    assert [n for n, _, _ in heuristics.splitHeading(label)[0]] == [name]
+
+
+def test_a_larger_total_with_a_tax_is_not_overlooked():
+    """If only the sum of the items is understood, a tax and a total that are printed elsewhere must not go unnoticed."""
+    page = OnePage((0, [(40, "Harrow & Pike"), (400, "Invoice #1234567")]), (30, [(40, "Date: 2026-03-14")]), (45, [(40, "Currency: USD")]), (110, [(40, "Description"), (250, "Quantity"), (350, "Unit price"), (450, "Total")]),
+                   (130, [(40, "Safety valve"), (250, "2"), (350, "10.00"), (450, "20.00")]), (200, [(350, "Total:"), (450, "20.00")]), (300, [(40, "Zone B"), (350, "3.00"), (450, "23.00")]))
+    assert heuristics.parse([page], "x.pdf").metadata.audit_status != "VALID"
+
+
+@pytest.mark.parametrize("text, value", [("30 AOÛT/AUG 2024", "2024-08-30"), ("13 FÉVR/FEB 2027", "2027-02-13"), ("5 mai / May 2026", "2026-05-05"), ("18th of June 2021", "2021-06-18"), ("18 September , 2024", "2024-09-18"), ("Dec . 19th 2023", "2023-12-19"), ("30 AOÛT/SEP 2024", None)])
+def test_a_month_in_two_languages(text, value):
+    assert (heuristics.Values([]).date(text) or [None])[0] == value
 
 
 def test_an_empty_picture_is_incomplete(tmp_path):
