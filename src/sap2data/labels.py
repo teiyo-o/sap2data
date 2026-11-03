@@ -188,6 +188,8 @@ def twoLanguages(function):
 def amountLabel(text):
     """(field, rank) of a label beside an amount: net_total, tax_amount, gross_total, paid, charge, discount, rounding or group. Rank 0 is certain."""
     found, unknown = ideas(text)
+    if {"price", "total"} <= set(found):  # "Prix total (HT)": what counts is the total
+        found = [f for f in found if f != "price"]
     have = set(found)
     if re.search(r"\b(?:until|jusqu|avant le|no later than)\b", fold(text)):
         return None  # "Payable until" is the label of a date

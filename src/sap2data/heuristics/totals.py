@@ -1,4 +1,5 @@
 from itertools import product
+from .. import labels
 from ..layout import Cell, Row
 from ..schemas import TOLERANCE
 from .constants import AMOUNTS
@@ -12,7 +13,8 @@ def totalsByMath(blocks, items, values, known):
         return None
     pairs = {(tax, gross) for tax in printed for gross in printed if TOLERANCE < tax < 0.4 * lines and abs(lines + tax - gross) <= TOLERANCE}
     if not pairs and all(known[n] is None for n in AMOUNTS) and max(printed) <= lines:  # "The value of this order is 1,234.00"
-        return {"gross_total": lines}
+        without = any("without" in labels.ideas(c.text)[0] for _, rows in blocks for r in rows if values.number(r.cells[-1].text) == lines for c in r.cells[:-1])
+        return {"net_total" if without else "gross_total": lines}
     if len(pairs) != 1:
         return None
     tax, gross = pairs.pop()

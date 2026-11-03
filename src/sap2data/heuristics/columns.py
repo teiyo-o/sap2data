@@ -132,12 +132,17 @@ def findHead(rows, index, values, two=False):
         for row in band:
             for cell in row.cells:
                 over = [s for s in stacks if cell.x0 < s[1] and s[0] < cell.x1]
-                merged = [min([cell.x0, *(s[0] for s in over)]), max([cell.x1, *(s[1] for s in over)]), " ".join([*(s[2] for s in over), cell.text]), [*(p for s in over for p in s[3]), cell.text]]
+                merged = [min([cell.x0, *(s[0] for s in over)]), max([cell.x1, *(s[1] for s in over)]), " ".join([*(s[2] for s in over), cell.text]), [*(p for s in over for p in s[3]), cell]]
                 stacks = [s for s in stacks if s not in over] + [merged]
         columns = []
         for x0, x1, text, pieces in sorted(stacks):
             parts, length = splitHeading(text)
-            alone = [splitHeading(p)[0] for p in pieces] if len(pieces) > 1 and len(parts) != 1 else []
+            alone = [splitHeading(p.text)[0] for p in pieces] if len(pieces) > 1 and len(parts) != 1 else []
+            if len(pieces) == 3 and sorted(map(len, alone)) == [1, 1, 2]:  # OCR brought "HEURES" and "PRIX UNITAIRE" together, but "Hours" and "Rate" stand apart
+                single = sorted((p.x0, p.x1, a[0][0], p.text) for p, a in zip(pieces, alone) if len(a) == 1)
+                if [name for name, _, _ in next(a for a in alone if len(a) == 2)] == [s[2] for s in single] and single[0][1] < single[1][0]:
+                    columns += [Column(name, a, b, heading) for a, b, name, heading in single]
+                    continue
             if alone and all(len(p) == 1 for p in alone):  # "HEURES" and below it "Units": one column in two languages
                 if len(same := {p[0][0] for p in alone} - ({"unit"} if any(p[0][0] == "quantity" for p in alone) else set())) == 1:
                     parts = [(same.pop(), 0, length)]

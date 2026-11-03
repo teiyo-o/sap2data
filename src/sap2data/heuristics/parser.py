@@ -145,6 +145,10 @@ def parse(pages, source):
             header["tax_amount"] = 0.0  # a tax of 0.00 that stands a little lower than its label
         elif lower:
             notes.append(f"{UNSURE}: a label for a tax is printed, but its value was not found")
+    if scanned and (day := re.fullmatch(r"(20(?:19|20))-(\d\d)-(\d\d)", str(header.get("document_date") or ""))) and any(re.search(r"\b\d{1,2}[-./]\d{1,2}[-./]20\d\d\b", t) for t in texts):
+        cut = {f"{int(a)}{s}{int(b)}" for a, b in ((day[2], day[3]), (day[3], day[2])) for s in "-./"}
+        if any(f"{int(m[1])}{m[2]}{int(m[3])}" in cut for t in texts for m in re.finditer(r"(?<!\d)(\d{1,2})([-./])(\d{1,2})\2(?:19|20)(?!\d)", t)):
+            notes.append(f"{UNSURE}: the year of the date seems to be cut off. Other dates have a year with four digits")
     if header["vendor_id"] is None and any(len(t.split()) < 14 and ({"vendor", "number"} <= set(labels.ideas(t)[0]) or {"vendor", "account"} <= set(labels.ideas(t)[0]) or scanned and 1 < len(t.split()) < 8 and "vendor" in labels.ideas(t)[0] and (len(t.split()) > 2 or not labels.ideas(t)[1])) for t in texts):
         notes.append(f"{UNSURE}: a label for the vendor number is printed, but its value was not found")
     elif scanned and header["vendor_id"] is None and any(_likeVendor(label) for t in texts for label in re.findall(r"^([^\d:]{8,40}?)\s*:?\s*\w*\d", t)):
