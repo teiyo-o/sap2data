@@ -203,5 +203,6 @@ WHICH = "the quantity and the price could be the other way round"
 
 def wholeAndBroken(pairs, values):
     """Are the first numbers whole, and the second ones not? Then the first ones are the quantities, also without a heading."""
+    cents = all(re.search(r"\d[.,]\d\d(?!\d)", b) for _, b in pairs)
     pairs = [(splitQuantity(a, values)[0], splitQuantity(b, values)[0]) for a, b in pairs]
-    return all(None not in p and p[0] % 1 == 0 for p in pairs) and any(p[1] % 1 for p in pairs)
+    return all(None not in p and p[0] % 1 == 0 for p in pairs) and any(p[1] % 1 and (cents or p[1] % 0.25) for p in pairs)  # 629 x 6.5 can be 6.5 hours

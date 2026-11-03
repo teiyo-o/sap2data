@@ -8,9 +8,9 @@ import unicodedata
 from functools import lru_cache, wraps
 
 IDEAS = {
-    "number": "no nr num number numbers numero numeros n # code codes id",
+    "number": "numerotation numbering no nr num number numbers numero numeros n # code codes id",
     "date": "date dated dates dt",
-    "issued": "etablissement made fait faite generated issued issue run printed created prepared emission emise emis etablie etabli creation creee cree imprimee imprime edition editee",
+    "issued": "issuance issuing delivrance delivree etablissement made fait faite generated issued issue run printed created prepared emission emise emis etablie etabli creation creee cree imprimee imprime edition editee",
     "invoice": "facturez invoice inv invoiced invoices invoicing billing billed bill bills facture factures facturation facturee facturees facturer",
     "order": "order orders po purchase purchasing commande commandes achat achats",
     "document": "document documents doc docs piece pieces voucher vouchers",
@@ -56,12 +56,12 @@ IDEAS = {
     "weight": "weight weights poids volume volumes",
     "rate": "rate rates percent percentage taux cours",
     "plus": "plus additional",
-    "modifier": "blanket frame framework sales output cash special speciale trade promo promotional promotionnelle commercial commerciale pro forma proforma bon cadre ouverte cumulative recapitulative harmonized harmonised harmonisee vente ventes federal federale provincial provinciale quebec collected collectee",
+    "modifier": "unique sequential blanket frame framework sales output cash special speciale trade promo promotional promotionnelle commercial commerciale pro forma proforma bon cadre ouverte cumulative recapitulative harmonized harmonised harmonisee vente ventes federal federale provincial provinciale quebec collected collectee",
     "list": "list lists liste listes catalogue report overview etat bordereau specification releve",
     "serial": "serial serie series lot lots batch batches",
     "added": "added ajoutee",  # "value added tax"
 }
-FILLERS = set("or ou done effectue effectues effectuee effectuees realise realises nature please dela the for of our your you we us this my to be at in on a an is as from by and with all o s p le la les l de du des d en un une au aux sur chez votre vos notre nos nous vous ce cette et tous toutes par a fr mois euro euros dollar dollars canadian canadien canadiens aed ars aud bgn brl cad chf clp cny cop czk dkk eur gbp hkd huf idr ils inr jpy krw mxn myr nok nzd pen php pln ron rsd rub sar sek sgd thb try twd uah usd vnd zar".split())
+FILLERS = set("vendue vendues or ou done effectue effectues effectuee effectuees realise realises nature please dela the for of our your you we us this my to be at in on a an is as from by and with all o s p le la les l de du des d en un une au aux sur chez votre vos notre nos nous vous ce cette et tous toutes par a fr mois euro euros dollar dollars canadian canadien canadiens aed ars aud bgn brl cad chf clp cny cop czk dkk eur gbp hkd huf idr ils inr jpy krw mxn myr nok nzd pen php pln ron rsd rub sar sek sgd thb try twd uah usd vnd zar".split())
 # Small words that OCR glues to their neighbours
 GLUED = "of the for and your our to de du des la le les chez nous vous votre notre par no nr".split()
 SHORT = "qty qte vat tva tps tvq gst qst hst net ttc tax pos ref doc sku sum".split()
@@ -155,6 +155,7 @@ def ideas(text):
     text = re.sub(r"\blssue", "issue", re.sub(r"(?<=\bdate)(?=d'[aeiouh])", " ", text))  # OCR: "Dated'émission/lssuedate"
     text = re.sub(r"\ba(?=payer\b|regler\b|verser\b)", "a ", text)  # OCR: "Apayer"
     text = re.sub(r"\bv\.?a\.?t\b\.?", "vat", text)
+    text = re.sub(r"(?<!non\W)(?<!not\W)\bapplicables?\b", " ", text)
     text = re.sub(r"\bsous[ -]total|\bsub[ -]total", "subtotal", text)
     text = re.sub(r"\bp\.\s?o\.?(?![a-z])", "po", re.sub(r"\bp\.\s?u\.?(?![a-z])", "pu", text))
     text = re.sub(r"\bt\.\s?t\.\s?c\b\.?", "ttc", re.sub(r"\bh\.\s?t\b\.?", "ht", re.sub(r"\bt\.\s?(v\.\s?a|p\.\s?s|v\.\s?q|v\.\s?h)\b\.?", lambda m: "t" + re.sub(r"\W", "", m[1]), text)))
@@ -208,6 +209,8 @@ def amountLabel(text):
     if "tax" in have:
         if "added" in have:  # "value added tax": the value is not an amount here
             return "tax_amount", rank
+        if have == {"tax", "final", "total"} and re.search(r"\b(?:and|et)\b|&", fold(text)):
+            return "gross_total", rank  # "Taxes and final total"
         if first == "tax" or "plus" in have:
             return "tax_amount", rank
         if "without" in have:

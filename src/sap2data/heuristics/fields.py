@@ -29,7 +29,7 @@ def segments(row, values):
     """A row as [([parts of the label], [amounts])], so that several totals can stand in one row."""
     result, label, numbers = [], [], []
     for cell in row.cells:
-        words = re.sub(r"(?<=\d) (?=\d{3}(?!\d))", "\0", re.sub(r"(?<=[a-z)])(?=[$€£]\s?\d)", " ", cell.text)).split()
+        words = re.sub(r"(?<=\d) (?=\d{3}(?!\d))", "\0", re.sub(r"(?<=[a-z)])(?=[$€£]\s?\d)|(?<=\bHT)(?=\d)|(?<=\bTTC)(?=\d)", " ", cell.text)).split()
         whole = values.number(cell.text) is not None
         part = []
         for n, word in enumerate(words):
