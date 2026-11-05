@@ -8,9 +8,9 @@ import unicodedata
 from functools import lru_cache, wraps
 
 IDEAS = {
-    "number": "numerotation numbering no nr num number numbers numero numeros n # code codes id",
+    "number": "numerotation numbering identifier identifiant no nr num number numbers numero numeros n # code codes id",
     "date": "date dated dates dt",
-    "issued": "issuance issuing delivrance delivree etablissement made fait faite generated issued issue run printed created prepared emission emise emis etablie etabli creation creee cree imprimee imprime edition editee",
+    "issued": "issuance issuing delivrance delivree etablissement made fait faite generated issued issue run printed created prepared emission emise emis etablie etabli creation creee cree imprimee imprime edition edite editee",
     "invoice": "facturez invoice inv invoiced invoices invoicing billing billed bill bills facture factures facturation facturee facturees facturer",
     "order": "order orders po purchase purchasing commande commandes achat achats",
     "document": "document documents doc docs piece pieces voucher vouchers",
@@ -19,7 +19,7 @@ IDEAS = {
     "customer": "customer customers client clients buyer cliente acheteur debtor",
     "account": "account accounts acct compte comptes",
     "delivery": "delivery deliver delivered livraison livraisons livre livree livres livrees shipment ship shipped arrival receipt expedie expediee expedition reception",
-    "due": "owing due echeance until exigible",
+    "due": "owing owed outstanding due echeance until exigible",
     "balance": "balance solde",
     "reference": "reference references ref refs",
     "currency": "currency currencies curr devise devises monnaie",
@@ -148,6 +148,9 @@ def ideas(text):
     text = re.sub(r"\bfact\b(?=\.|\W*n)", "facture ", text)
     text = re.sub(r"\binc\b\.?(?=\s*(?:vat|tax|gst|hst)\b)", "incl ", text)
     text = re.sub(r"to ?be ?paid\b", "payable", text)
+    text = re.sub(r"\bpre[ -]?tax(?:es)?\b", "before tax", text)
+    text = re.sub(r"\b(?:after|apres) (?=tax|vat|gst|tva|tps)", "incl ", text)  # "Total after tax" is no tax
+    text = re.sub(r"\byou owe\b", "amount due", re.sub(r"\breste (?:due|du)(?=\W*$)", "reste a payer", text))
     text = re.sub(r"\b(solde|montant|total|somme) du(?=\W*$)", r"\1 due", text)  # OCR: "Solde du"
     text = re.sub(r"\brou[a-z]d(?:ed|ing)?[ -]?off\b", "rounding", text)
     text = re.sub(r"\b[il1][nra]voice\b", "invoice", text)  # OCR: "lnvoice", "Iavoice"
@@ -158,7 +161,7 @@ def ideas(text):
     text = re.sub(r"(?<!non\W)(?<!not\W)\bapplicables?\b", " ", text)
     text = re.sub(r"\bsous[ -]total|\bsub[ -]total", "subtotal", text)
     text = re.sub(r"\bp\.\s?o\.?(?![a-z])", "po", re.sub(r"\bp\.\s?u\.?(?![a-z])", "pu", text))
-    text = re.sub(r"\bt\.\s?t\.\s?c\b\.?", "ttc", re.sub(r"\bh\.\s?t\b\.?", "ht", re.sub(r"\bt\.\s?(v\.\s?a|p\.\s?s|v\.\s?q|v\.\s?h)\b\.?", lambda m: "t" + re.sub(r"\W", "", m[1]), text)))
+    text = re.sub(r"\bt\.\s?t\.\s?c\b\.?", "ttc", re.sub(r"\bh\.\s?t\b\.?", "ht", re.sub(r"\bt\s?\.\s?(v\s?\.\s?a|p\s?\.\s?s|v\s?\.\s?q|v\s?\.\s?h)\b(?:\s?\.)?", lambda m: "t" + re.sub(r"\W", "", m[1]), text)))
     text = re.sub(r"\b([ghqp])\.\s?s\.\s?t\b\.?", r"\1st", text)
     found, unknown = [], 0
     for word in re.findall(r"[a-z]+|#", text):
@@ -196,6 +199,10 @@ def amountLabel(text):
         return None  # "Payable until" is the label of a date
     if have == {"price", "net"} and not unknown:
         return "net_total", 1  # "Prix HT"
+    if have in ({"price", "gross"}, {"price", "final"}) and not unknown:
+        return "gross_total", 1  # "Prix TTC", "Final price"
+    if re.search(r"\bintracom", fold(text)):
+        return None  # "TVA intracommunautaire : FR..." is a number of the seller
     if unknown > 1 or not found or have & {"weight", "quantity", "stock", "customer", "vendor", "number", "account", "date", "price", "place", "unit", "deposit", "reference"}:
         return None
     rank, first = unknown, found[1] if found[0] == "plus" and len(found) > 1 else found[0]
@@ -224,12 +231,16 @@ def amountLabel(text):
         return "tax_amount", rank
     if "charge" in have and not have & {"with", "without"}:
         return "charge", rank
+    if "delivery" in have and have <= {"delivery", "price", "amount", "total", "charge"} and not unknown and re.match(r"\W*(?:livraison|delivery|expedition)\b", fold(text)):
+        return "charge", rank + 1  # "Livraison : 12,50 €"
     if "discount" in have and not have & {"with", "without", "base"} and found.count("discount") <= 3:
         return "discount", rank
     if "paid" in have:
         return "paid", rank
     if "pay" in have or "due" in have and big or "payment" in have and have & {"total", "amount"}:
         return "gross_total", rank
+    if {"gross", "net"} <= have and re.search(r"\bbrute?s?\b.*\bh\W?t\b", fold(text)):
+        return "net_total", rank + 1  # "Total brut HT"
     if "gross" in have or "final" in have and have & {"total", "amount", "invoice"}:
         return "gross_total", rank
     if have & {"net", "base"} and (have & {"total", "amount", "item", "goods", "order"} or have <= {"net", "base"}):
@@ -252,6 +263,10 @@ def numberLabel(text, kind):
     have, own = set(found) - {"modifier"}, {"INVOICE": "invoice", "PURCHASE_ORDER": "order", "PAYMENT_ADVICE": "payment"}.get(kind)
     if own == "order" and {"order", "vendor"} <= have and found.index("order") < found.index("vendor"):  # "commande fournisseur"
         have.remove("vendor")
+    if kind == "INVOICE" and re.fullmatch(r"\W*(?:receipt|recu|statement|note d'honoraires)\s*(?:number|no|nr|n[o\u00b0]?|#|numero)\W*", fold(text)):
+        return 1.5
+    if own == "invoice" and own in have and "number" in have:
+        have.discard("serial")
     if unknown or not have or have - {own, "document", "number", "reference", *(("paid",) if kind == "PAYMENT_ADVICE" else ()), *(("text", "tax") if own in have else ())} or own is None:
         return None
     if own in have:
@@ -267,6 +282,8 @@ def dateLabel(text, kind=None):
     other = {"INVOICE": {"order"}, "PURCHASE_ORDER": {"invoice"}}.get(kind, set())
     if kind != "PURCHASE_ORDER" and re.fullmatch(r"\W*(?:facturee? le|facture du|invoiced on|invoice (?:of|from)|billed on)\W*", fold(text)):
         return 0.5  # only a date can follow
+    if kind != "PURCHASE_ORDER" and re.fullmatch(r"\W*(?:invoiced|facture datee du|datee du|(?:date )?raised(?: on)?|(?:date )?sent(?: on)?|(?:statement|receipt) date|tax (?:date|point)(?: date)?|date d'envoi|envoyee? le|date du (?:jour|recu))\W*", fold(text)):
+        return 2.5  # a better label goes first
     if re.fullmatch(r"\W*le\s*:\s*", fold(text) + (":" if text.strip().lower() == "le" else "")):
         return 3
     if unknown or not have & {"date", "issued"} or have - {"date", "issued", "invoice", "order", "document", "payment", "number"} or have & other:

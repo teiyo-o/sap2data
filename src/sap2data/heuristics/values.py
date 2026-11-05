@@ -141,6 +141,7 @@ class Values:
     def date(self, text, whole=True):
         """(YYYY-MM-DD, is the order of day and month certain) or None."""
         folded = re.sub(r"([-./]\d) (\d[-./])", r"\1\2", fold(text))  # OCR: "18/1 1/2026"
+        folded = re.sub(r"(?<=\d)(st|nd|rd|th)\s?of\s?(?=[a-z]{3})", r"\1 ", folded)  # OCR: "21stofApril 2027"
         folded = re.sub(r"(?<=[a-z\d])\s(?=[.,]\s)", "", folded)  # OCR: "18 September , 2024"
         folded = WEEKDAY.sub("", re.sub(r"(?<=[a-z][.,])(?=\d)", " ", folded.strip()))
         if re.search(r"\d[a-z]{3}|[a-z]{3}\d", folded):  # OCR: "lundi,28septembre 2026"
