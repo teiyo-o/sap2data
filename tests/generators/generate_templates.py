@@ -485,7 +485,93 @@ def contractor(seed, other=False):
 
 SEVENTH_WORK = [("Remplacement de robinet", "Tap replacement"), ("Peinture du salon", "Living room painting"), ("Installation de luminaires", "Light installation"), ("Réfection de l'escalier", "Stair renovation"), ("Taille de rosiers", "Rose pruning"),
                 ("Conception de brochure", "Brochure design"), ("Saisie de données", "Data entry"), ("Cours de cuisine", "Cooking lesson"), ("Ménage de printemps", "Spring cleaning"), ("Réglage de freins", "Brake adjustment")]
-LAYOUTS = {"generator": generator, "contractor": contractor}
+LAST_WORK = [("Entretien de piscine", "Pool maintenance"), ("Pose de parquet", "Floor laying"), ("Traduction juridique", "Legal translation"), ("Portrait de famille", "Family portrait"), ("Révision de vélo", "Bicycle check"),
+             ("Audit de sécurité", "Security audit"), ("Création de vidéo", "Video creation"), ("Décoration de table", "Table decoration"), ("Transport de meubles", "Furniture transport"), ("Atelier de poterie", "Pottery workshop")]
+
+
+def minimal(seed, other=False):
+    """A plain modern bill: three small columns of facts above the items, thin lines only, the date of every job, one big total."""
+    r, work, (y0, m, d), font = start("minimal", seed, 0)
+    work = r.sample(LAST_WORK, len(LAST_WORK))
+    s, en, any_of = Page(font), r.random() < 0.5, lambda a, b: r.choice(a if en else b)
+    lang, sign, pale, names = "en" if en else "fr", r.choice(["£", "€", "US$"] if en else ["€"]), (0.4, 0.4, 0.45), r.sample(NAMES, 2)
+    number = r.choice([f"{y0}{r.randint(1, 9999):04d}", f"A-{r.randint(100, 9999)}", str(r.randint(10, 999))])
+    long = lambda y, mo, dd: r.choice([f"{dd} {MONTHS['en'][mo - 1]} {y}", f"{MONTHS['en'][mo - 1]} {dd}, {y}"]) if en else f"{dd} {MONTHS['fr'][mo - 1]} {y}"
+    s.write(42, 66, names[0], bold=True, size=14); s.write(42, 82, f"{r.randint(2, 900)} {any_of(['Harbour Street'], ['quai du Canal'])}, {any_of(['Bristol'], ['31000 Toulouse'])}", pale, size=8)
+    s.write(42, 128, any_of(["Invoice", "Tax invoice"], ["Facture"]), size=20)
+    facts = [(any_of(["Billed to", "Prepared for", "Client"], ["Facturé à", "Adressé à", "Client"]), [names[1], f"{r.randint(2, 900)} {any_of(['Green Lane'], ['rue Haute'])}", any_of(["Exeter"], ["33000 Bordeaux"])]),
+             (any_of(["Invoice number", "Invoice no."], ["Numéro de facture", "Facture n°"]), [number]), (any_of(["Issued on", "Date of issue", "Invoice date"], ["Date d'émission", "Émise le", "Date de facturation"]), [long(y0, m, d)])]
+    if r.random() < 0.6:
+        facts.append((any_of(["Due on", "Payment due"], ["Échéance", "À régler avant le"]), [long(y0 + (m == 12), m % 12 + 1, r.randint(13, 28))]))
+    for n, (label, lines) in enumerate(facts):
+        s.write(42 + 130 * n, 160, label, pale, size=8)
+        for k, text in enumerate(lines):
+            s.write(42 + 130 * n, 174 + 12 * k, text, bold=k == 0)
+    dated, y = r.random() < 0.5, 240
+    x0 = 105 if dated else 42
+    heads = [(x0, "left", any_of(["Description", "Service", "Details"], ["Prestation", "Description", "Détail"])), (365, "right", any_of(["Hours", "Qty", "Quantity"], ["Heures", "Qté", "Quantité"])), (455, "right", any_of(["Rate", "Unit price", "Price"], ["Tarif", "Prix unitaire", "P.U. HT"])), (553, "right", any_of(["Amount", "Total", "Line total"], ["Montant", "Total", "Total HT"]))]
+    for x, side, head in ([(42, "left", "Date")] if dated else []) + heads:
+        s.write(x, y, head, pale, side=side, size=8)
+    s.line(42, y + 6, 553, y + 6)
+    items = []
+    for n in range(r.randint(1, 6)):
+        q, p = D(r.randint(1, 60)) / r.choice([1, 2, 4]), D(r.randint(20, 300)) if r.random() < 0.5 else D(r.randint(1000, 60000)) / 100
+        items.append(dict(description=work[n][1 if en else 0], quantity=q, unit_price=p, line_total=cents(q * p)))
+        y += 22
+        if dated:
+            s.write(42, y, f"{r.randint(1, 28):02d}/{m:02d}/{y0}", size=8.5)
+        s.write(x0, y, items[-1]["description"]); s.write(365, y, plain(q, lang), side="right"); s.write(455, y, amount(p, lang, sign), side="right"); s.write(553, y, amount(items[-1]["line_total"], lang, sign), side="right")
+        s.line(42, y + 8, 553, y + 8)
+    net, rate = sum(i["line_total"] for i in items), D(20)
+    off = cents(net * D(10) / 100) if r.random() < 0.25 else None
+    base = net - (off or 0); tax = cents(base * rate / 100)
+    y += 34
+    lines = [(any_of(["Subtotal", "Total excl. VAT"], ["Sous-total HT", "Total HT"]), net)] + ([(any_of(["Discount 10%"], ["Remise 10 %"]), -off)] if off else []) + [(any_of(["VAT 20%", "VAT at 20%"], ["TVA 20 %", "TVA à 20 %"]), tax)]
+    for label, value in lines:
+        s.write(455, y, label, pale, side="right"); s.write(553, y, ("-" if value < 0 else "") + amount(abs(value), lang, sign), side="right"); y += 16
+    s.line(330, y - 6, 553, y - 6)
+    s.write(330, y + 14, any_of(["Total due", "Amount due", "Total incl. VAT"], ["Total TTC", "Net à payer", "Total à régler"]), bold=True, size=11); s.write(553, y + 14, amount(base + tax, lang, sign), side="right", bold=True, size=14)
+    s.write(42, 780, any_of(["Bank transfer to: IBAN GB00 XXBK 0000 0000 0000 00"], ["Virement : IBAN FR00 0000 0000 0000 0000 0000 000"]), pale, size=8); s.write(42, 792, any_of(["VAT no. GB 000 0000 00"], ["SIRET 000 000 000 00000 - TVA FR00000000000"]), pale, size=8)
+    return s.done(), answers(items, "VALID", document_number=number, document_date=f"{y0}-{m:02d}-{d:02d}", currency={"£": "GBP", "€": "EUR", "US$": "USD"}[sign], net_total=net, tax_amount=tax, gross_total=base + tax, other_charges=-off if off else None)
+
+
+def workshop(seed, other=False):
+    """The bill of a garage or a repair shop: facts in one row of boxes, parts and labour in two tables with a sum each, the taxes below."""
+    r, work, (y0, m, d), font = start("workshop", seed, 0)
+    work = r.sample(LAST_WORK, len(LAST_WORK))
+    s, en, any_of = Page(font), r.random() < 0.5, lambda a, b: r.choice(a if en else b)
+    lang, names, number = "en" if en else "fr", r.sample(NAMES, 2), str(r.randint(1000, 999999))
+    s.write(297, 52, names[0], side="middle", bold=True, size=16); s.write(297, 67, f"{r.randint(2, 900)} {any_of(['Station Road, Halifax NS B3J 1A1'], ['rue Principale, Gatineau QC J8X 1A1'])}", side="middle"); s.write(297, 95, any_of(["INVOICE"], ["FACTURE"]), side="middle", bold=True, size=14)
+    facts = [(any_of(["Invoice #", "Invoice No."], ["No de facture", "Facture no"]), number), (any_of(["Date"], ["Date"]), f"{y0}-{m:02d}-{d:02d}"), (any_of(["Customer", "Sold to"], ["Client", "Vendu à"]), names[1]), (any_of(["Terms"], ["Conditions"]), any_of(["Due on receipt", "Net 15"], ["Payable à la réception", "Net 15 jours"]))]
+    for n, (label, value) in enumerate(facts):
+        x = 42 + 127.75 * n
+        s.box(x, 110, x + 127.75, 142); s.fill(x + 0.5, 110.5, x + 127.25, 124, (0.88, 0.88, 0.88)); s.write(x + 64, 120, label, side="middle", bold=True, size=8); s.write(x + 64, 136, value, side="middle")
+    edges, y, items = (42, 330, 390, 470, 553), 165, []
+    parts = [("Courroie", "Belt"), ("Filtre à air", "Air filter"), ("Joint torique", "O-ring"), ("Huile 5W-30", "Oil 5W-30"), ("Vis inox", "Steel screw"), ("Plaquettes", "Brake pads")]
+    for title, goods, sums in ((any_of(["Parts"], ["Pièces"]), r.sample(parts, r.randint(1, 4)), any_of(["Total parts"], ["Total pièces"])), (any_of(["Labour"], ["Main-d'œuvre"]), work[:r.randint(1, 2)], any_of(["Total labour"], ["Total main-d'œuvre"]))):
+        s.write(42, y, title, bold=True, size=10); y += 6
+        for a, b, head in zip(edges, edges[1:], (any_of(["Description"], ["Description"]), any_of(["Hours"], ["Heures"]) if goods[0] in work else any_of(["Qty"], ["Qté"]), any_of(["Rate"], ["Taux"]) if goods[0] in work else any_of(["Price"], ["Prix"]), any_of(["Amount"], ["Montant"]))):
+            s.box(a, y, b, y + 16); s.write((a + b) / 2, y + 11, head, side="middle", bold=True, size=8.5)
+        y += 16
+        first = len(items)
+        for name in goods:
+            q, p = D(r.randint(1, 12)) / (r.choice([1, 2]) if name in work else 1), D(r.randint(300, 15000)) / 100
+            items.append(dict(description=name[1 if en else 0], quantity=q, unit_price=p, line_total=cents(q * p)))
+            for a, b in zip(edges, edges[1:]):
+                s.box(a, y, b, y + 16)
+            s.write(47, y + 11, items[-1]["description"]); s.write(385, y + 11, plain(q, lang), side="right"); s.write(465, y + 11, amount(p, lang, ""), side="right"); s.write(548, y + 11, amount(items[-1]["line_total"], lang, ""), side="right"); y += 16
+        s.write(465, y + 12, sums, side="right", size=8.5); s.write(548, y + 12, amount(sum(i["line_total"] for i in items[first:]), lang, ""), side="right"); y += 38
+    net = sum(i["line_total"] for i in items)
+    rates = [("HST 15%", D(15))] if en else [("TPS 5 %", D(5)), ("TVQ 9,975 %", D("9.975"))]
+    taxes = [cents(net * rate / 100) for _, rate in rates]
+    for n, (label, value) in enumerate([(any_of(["Subtotal"], ["Sous-total"]), net), *((label, t) for (label, _), t in zip(rates, taxes)), (any_of(["TOTAL", "Total due"], ["TOTAL", "Total à payer"]), net + sum(taxes))]):
+        last = n == len(rates) + 1
+        s.write(465, y, label, side="right", bold=last); s.write(548, y, amount(value, lang, "$" if last else ""), side="right", bold=last); y += 15
+    s.write(42, y + 20, any_of(["HST no. 000000000 RT0001 - All parts are covered by a warranty of 90 days."], ["TPS 000000000 RT0001 - TVQ 0000000000 TQ0001 - Pièces garanties 90 jours."]), size=8)
+    return s.done(), answers(items, "VALID", document_number=number, document_date=f"{y0}-{m:02d}-{d:02d}", currency="CAD", net_total=net, tax_amount=sum(taxes), gross_total=net + sum(taxes))
+
+
+LAYOUTS = {"generator": generator, "contractor": contractor, "minimal": minimal, "workshop": workshop}
 TEMPLATES = {"banner": banner, "legal": legal, "letterhead": letterhead, "freelance": freelance}
 
 
