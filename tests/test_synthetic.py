@@ -1043,8 +1043,114 @@ def test_several_discounts_and_price_conditions(form, tmp_path):
         assert (document.metadata.audit_status, document.other_charges) == (want["status"], want.get("other_charges")), (seed, document.metadata.confidence_notes)
 
 
+COMMON_LABELS = {  # as they stand on bills in English and French, from general knowledge
+    "number": ("Invoice number|Invoice no|Invoice no.|Invoice #|Invoice Nr|Inv #|Inv. no.|Inv no|Invoice ID|Invoice code|Invoice ref|Invoice reference|Invoice ref.|Bill number|Bill no.|Bill #|Billing number|Document number"
+        "|Document no.|Doc no.|Doc #|Tax invoice no|Tax invoice number|Sales invoice no.|Reference invoice|Our invoice no|Invoice serial number|Invoice identifier|Number|No.|N°|Numéro|Numéro de facture|No de facture"
+        "|N° de facture|N° facture|Facture n°|Facture no|Facture no.|Facture numéro|Facture #|Facture N°|Fact. n°|Fact. no|N° fact.|Num. facture|Num facture|Nº facture|Réf. facture|Référence facture"
+        "|Référence de la facture|Référence de facture|Numéro du document|N° de document|N° document|Document n°|Numéro de pièce|N° de pièce|Pièce n°|Identifiant de facture|Identifiant facture|Code facture"
+        "|Facture de vente n°|Receipt number|Receipt no.|Reçu n°|Note d'honoraires n°|Statement number|Statement no.|Notre facture n°"),
+    "date": ("Invoice date|Date|Date of invoice|Date of issue|Issue date|Issued|Issued on|Issued date|Date issued|Bill date|Billing date|Billed on|Invoiced on|Invoiced|Date invoiced|Document date|Doc date|Doc. date|Tax date"
+        "|Tax point|Tax point date|Dated|Invoice issue date|Invoice created|Created on|Creation date|Date created|Date of creation|Date raised|Raised on|Date sent|Sent on|Statement date|Receipt date|Date facture"
+        "|Date de facture|Date de la facture|Date facturation|Date de facturation|Date de la facturation|Date d'émission|Date émission|Date d'émission de la facture|Émise le|Émis le|Émission|Facture émise le|Facturé le"
+        "|Facture du|Facture datée du|En date du|Le|Date du document|Date document|Date de création|Créée le|Créé le|Date d'établissement|Établie le|Établi le|Fait le|Date d'édition|Éditée le|Édité le|Date pièce"
+        "|Date de pièce|Date de la pièce|Date d'envoi|Envoyée le|Datée du|Date du jour|Date du reçu"),
+    "not a date of the bill": ("Due date|Payment due|Payment due date|Due by|Due on|Pay by|Payable by|Terms|Delivery date|Ship date|Date shipped|Service date|Date of service|Date of supply|Supply date|Order date|Date of order|Expiry date"
+        "|Valid until|Date d'échéance|Échéance|Échéance le|À payer avant le|À régler avant le|Payable avant le|Payable le|Date limite de paiement|Date de paiement prévue|Date de livraison|Date de la prestation"
+        "|Date de prestation|Date d'exécution|Date de réalisation|Date de commande|Date de la vente|Date d'expédition|Date de service|Valable jusqu'au|Règlement au|Period|Période|Date of birth"),
+    "description": ("Description|Item description|Description of item|Description of items|Description of goods|Description of goods and services|Description of goods/services|Description of services|Description of service"
+        "|Description of work|Work description|Work done|Work performed|Work completed|Services|Service|Services rendered|Services provided|Service description|Product description|Product/Service|Product / Service"
+        "|Product or service|Product name|Products and services|Product & services|Goods|Goods and services|Goods & Services|Details|Item details|Detail|Particulars|Activity|Task|Tasks|Task description|Job"
+        "|Job description|Project|Labour|Labor|Item name|Name|Désignation|Désignations|Désignation des articles|Désignation des produits|Désignation des prestations|Désignation du service|Désignation des marchandises"
+        "|Désignation des travaux|Désignation/Description|Libellé|Libellé de l'article|Description de l'article|Description du produit|Description du service|Description des services|Description des travaux"
+        "|Description de la prestation|Description des prestations|Descriptif|Détails|Détail|Détail des prestations|Détail de la prestation|Prestation|Prestations|Prestation de service|Prestations de services"
+        "|Nature des travaux|Nature de la prestation|Nature des prestations|Nature du service|Nature|Produits et services|Produit/Service|Produit / Service|Produit ou service|Biens et services|Services rendus"
+        "|Service rendu|Travaux effectués|Travaux|Travail effectué|Travaux réalisés|Tâche|Tâches|Activité|Intitulé|Objet|Mission|Marchandise|Marchandises|Main-d'œuvre|Main d'oeuvre"),
+    "quantity": ("Quantity|Qty|Qty.|QTY|Quant.|Quantities|Units|No. of units|Number of units|Hours|Hrs|Hrs.|Hours worked|No. of hours|Number of hours|Total hours|Billable hours|Days|No. of days|Number of days|Days worked"
+        "|Hours/Qty|Qty/Hrs|Qty / Hours|Hrs/Qty|Hours or quantity|Pcs|Count|Units sold|Quantity sold|Quantity ordered|Quantity shipped|Qty shipped|Qty ordered|Quantity delivered|Quantity invoiced|Quantity supplied"
+        "|Quantité|Quantités|Qté|Qté.|Qtés|Qte|Quant|Nombre|Nbre|Nb|Nb.|Nbr|Nombre d'heures|Nb d'heures|Nb heures|Nbre d'heures|Heures|Heures travaillées|Heures facturées|Total heures|Jours|Nombre de jours|Nb jours"
+        "|Nb de jours|Nbre de jours|Nombre d'unités|Quantité livrée|Quantité facturée|Quantité commandée|Quantité vendue|Qté livrée|Qté facturée|Qté/Heures|Heures/Qté|Durée|Durée (h)|Temps"),
+    "unit_price": ("Unit price|Price|Rate|Unit cost|Cost|Price per unit|Price/unit|Price / unit|Price each|Each|Unit rate|Hourly rate|Rate per hour|Rate/hour|Rate/hr|Rate / hr|Hourly price|Price per hour|Daily rate|Day rate"
+        "|Rate per day|Cost per unit|Cost per hour|Cost/unit|Item price|Item cost|Unit value|Unit amount|Unit price (excl. tax)|Unit price excl. VAT|Unit price ex. VAT|Price (excl. VAT)|Net price|Net unit price"
+        "|List price|Selling price|Sales price|Charge per unit|U. price|U/Price|Prix unitaire|Prix unitaire HT|Prix unitaire (HT)|Prix unitaire H.T.|Prix unit.|Prix unit. HT|Prix Unit HT|P.U.|PU|P.U. HT|PU HT|PU H.T."
+        "|P.U.H.T.|PUHT|PU (HT)|Prix|Prix HT|Prix H.T.|Prix à l'unité|Prix par unité|Prix/unité|Prix de l'unité|Prix par heure|Prix horaire|Prix de vente|Prix net|Prix unitaire net|Prix unitaire net HT"
+        "|Prix unitaire hors taxe|Prix unitaire hors taxes|Prix unitaire hors TVA|Tarif|Tarifs|Tarif HT|Tarif unitaire|Tarif unitaire HT|Tarif horaire|Tarif journalier|Taux horaire|Taux journalier|Taux/heure"
+        "|Coût unitaire|Coût|Coût horaire|Montant unitaire|Montant unitaire HT|Valeur unitaire|TJM"),
+    "line_total": ("Total|Amount|Line total|Total price|Total amount|Total cost|Item total|Net amount|Net total|Subtotal|Sub-total|Sub total|Extended price|Extended amount|Extension|Ext. price|Ext. amount|Value|Net value"
+        "|Total value|Total net|Amount excl. VAT|Amount (excl. VAT)|Amount ex. VAT|Amount ex VAT|Total excl. tax|Total excl. VAT|Total ex. VAT|Total (excl. VAT)|Line amount|Line price|Amount charged|Amount due"
+        "|Total charge|Sum|Total HT|Total H.T.|Total (HT)|Montant|Montant HT|Montant H.T.|Montant (HT)|Montant total|Montant total HT|Montant net|Montant net HT|Total net HT|Total net|Prix total|Prix total HT"
+        "|Prix total H.T.|Prix total hors taxes|Total ligne|Total ligne HT|Total de la ligne|Montant ligne|Montant de la ligne|Sous-total|Sous-total HT|Total partiel|Total hors taxe|Total hors taxes|Total hors TVA"
+        "|Montant hors taxes|Montant hors taxe|Montant hors TVA|Valeur|Valeur HT|Valeur totale|Coût total|Somme|Prix global|Montant dû|Total général"),
+    "discount": ("Discount|Discounts|Disc.|Disc %|Disc. %|Discount %|Discount (%)|Rebate|Allowance|Less|Remise|Remises|Remise %|Remise (%)|% remise|% Rem.|Rem.|Rem %|Rabais|Rabais %|Réduction|Réduction %|Réductions|Taux de remise"
+        "|Escompte|Ristourne"),
+    "other": ("VAT|VAT %|VAT rate|VAT (%)|Tax|Tax %|Tax rate|Sales tax|GST|GST/HST|HST|TVA|TVA %|TVA (%)|% TVA|Taux TVA|Taux de TVA|Taux de T.V.A.|Taxe|Taxes|TPS|TVQ|TPS/TVQ"),
+    "net_total": ("Subtotal|Sub-total|Sub total|Net total|Total net|Net amount|Net|Net value|Total excl. VAT|Total excl. tax|Total ex. VAT|Total ex VAT|Total before tax|Total before taxes|Total before VAT|Amount before tax"
+        "|Amount excl. VAT|Amount excluding VAT|Total excluding VAT|Total excluding tax|Total without tax|Total without VAT|Taxable amount|Taxable total|Taxable value|Net invoice amount|Total net amount|Net subtotal"
+        "|Subtotal (excl. VAT)|Subtotal excl. tax|Subtotal before tax|Goods total|Total goods|Items total|Total (excl. VAT)|Pre-tax total|Pretax total|Total pre-tax|Invoice subtotal|Total HT|Total H.T.|Total (HT)"
+        "|Montant HT|Montant H.T.|Montant total HT|Montant total H.T.|Sous-total|Sous total|Sous-total HT|Sous-total (HT)|Total hors taxe|Total hors taxes|Total hors TVA|Total hors T.V.A.|Montant hors taxes"
+        "|Montant hors taxe|Montant hors TVA|Montant total hors taxes|Total net|Total net HT|Montant net|Montant net HT|Net HT|Base HT|Base imposable|Montant imposable|Total avant taxes|Total avant taxe"
+        "|Montant avant taxes|Sous-total avant taxes|Prix total HT|Prix total (HT)|Prix total hors taxes|Prix HT|Somme HT|Total partiel|Total des prestations HT|Total marchandises|Total général HT|Total brut HT|Valeur HT"
+        "|Total HT net"),
+    "tax_amount": ("VAT|VAT 20%|VAT (20%)|VAT @ 20%|VAT amount|Total VAT|VAT total|Tax|Taxes|Tax amount|Total tax|Total taxes|Sales tax|Sales tax (8%)|Sales taxes|Tax due|Tax total|Tax (5%)|Tax 5%|Tax payable|Value added tax|GST"
+        "|GST 5%|GST (5%)|HST|HST 13%|HST (13%)|GST/HST|GST / HST|PST|QST|QST (9.975%)|Plus VAT|Plus tax|Add VAT|Add: VAT|Output VAT|Applicable tax|Applicable taxes|Estimated tax|TVA|TVA 20%|TVA 20 %|TVA (20 %)"
+        "|TVA à 20 %|T.V.A.|T.V.A. 20 %|Montant TVA|Montant de la TVA|Montant total TVA|Montant total de la TVA|Total TVA|Total de la TVA|Total T.V.A.|Taxe|Taxes|Montant des taxes|Total des taxes|Total taxes"
+        "|Taxes applicables|TPS|TPS 5 %|TPS (5 %)|TVQ|TVQ 9,975 %|TVQ (9,975 %)|TVH|TVH 13 %|TPS/TVH|TPS/TVQ|Taxe sur la valeur ajoutée|TVA collectée|Plus TVA|TVA due"),
+    "gross_total": ("Total|TOTAL|Grand total|Total due|Amount due|Total amount due|Total amount|Balance due|Total balance due|Amount payable|Total payable|Total to pay|Amount to pay|To pay|Please pay|Pay this amount|You owe"
+        "|Amount owed|Amount owing|Total owing|Total owed|Balance owing|Invoice total|Total invoice|Invoice amount|Total invoice amount|Total invoice value|Bill total|Total bill|Final total|Final amount|Final price"
+        "|Total price|Total cost|Total incl. VAT|Total incl. tax|Total inc. VAT|Total inc VAT|Total including VAT|Total including tax|Total with tax|Total with VAT|Total after tax|Total after taxes|Total (incl. VAT)"
+        "|Total incl VAT|Gross total|Gross amount|Total gross|Net payable|Net amount due|Total due now|Outstanding balance|Amount outstanding|Total outstanding|Sum total|Sum due|Total CAD|Total USD|Total (CAD)"
+        "|Total (USD)|Total EUR|Total in GBP|Total TTC|Total T.T.C.|Total (TTC)|Montant TTC|Montant T.T.C.|Montant total TTC|Montant total|Montant dû|Montant total dû|Total dû|Solde dû|Solde à payer|Solde à régler"
+        "|Net à payer|Net à payer TTC|Net à payer (TTC)|Net à régler|NET A PAYER|Net a payer|Total à payer|Total à régler|Montant à payer|Montant à régler|Montant net à payer|Somme à payer|Somme due|Somme totale"
+        "|Somme totale à payer|À payer|A payer|À régler|Reste à payer|Reste à régler|Reste dû|Total général|Total général TTC|Total de la facture|Total facture|Montant de la facture|Montant facture"
+        "|Montant total de la facture|Montant facturé|Total facturé|Total toutes taxes comprises|Total taxes comprises|Total taxes incluses|Total taxe incluse|Total avec taxes|Montant total avec taxes|Total avec TVA"
+        "|Total après taxes|Montant final|Total final|Prix total TTC|Prix TTC|Prix total|Grand total TTC|Total EUR|Total en euros|Total (EUR)|Montant exigible|Total exigible|Montant payable|Total payable|Total du"
+        "|Montant du"),
+}
+
+
+@pytest.mark.parametrize("name", COMMON_LABELS)
+def test_labels_that_many_bills_have(name):
+    """Nearly 900 labels, each understood as what it is."""
+    def field(label):
+        if name == "number":
+            return "number" if labels.numberLabel(label, "INVOICE") is not None else None
+        if name in ("date", "not a date of the bill"):
+            return "date" if labels.dateLabel(label, "INVOICE") is not None else "not a date of the bill"
+        if name in ("net_total", "tax_amount", "gross_total"):
+            return (labels.amountLabel(label) or (None,))[0]
+        return found[0][0] if len(found := heuristics.splitHeading(label)[0]) == 1 else None
+    assert [(label, field(label)) for label in COMMON_LABELS[name].split("|") if field(label) != name] == []
+
+
+@pytest.mark.parametrize("label", ["Numéro unique de la facture :", "Numérotation de la facture :", "Unique invoice number:"])
+def test_more_labels_of_the_number(label):
+    assert labels.numberLabel(label, "INVOICE") == 0
+
+
+@pytest.mark.parametrize("label", ["Date de délivrance :", "Date of invoice issuance", "Date d'émission de la facture :", "Date de facturation / Date of invoice issuance"])
+def test_more_labels_of_the_date(label):
+    assert labels.dateLabel(label, "INVOICE") is not None
+
+
+def test_a_year_that_is_cut_off_is_not_certain():
+    """"15/01/20" beside "17/02/2024": the box beside it can hide the rest of the year."""
+    def status(day):
+        page = lines_of(("Harrow & Pike", "Invoice #1234567"), (f"Date: {day}",), ("Due date: 17/02/2024",), ("Currency: EUR",), ("Description", "Quantity", "Unit price", "Total"), ("Safety valve", "2", "10.00", "20.00"), ("Total", "20.00"))
+        page.scanned = True
+        return heuristics.parse([page], "x.pdf").metadata
+    assert "cut off" in " ".join(status("15/01/20").confidence_notes) and status("15/01/20").audit_status != "VALID"
+    assert "cut off" not in " ".join(status("15/01/2020").confidence_notes)
+
+
+def test_two_headings_that_ocr_brought_together():
+    """The second language, one line lower, tells where the columns are."""
+    rows = ((0, [(40, "Harrow & Pike"), (400, "Invoice #36258")]), (30, [(40, "Date: 2026-03-14")]), (45, [(40, "Currency: EUR")]), (110, [(40, "DÉSIGNATION"), (250, "HEURES PRIX UNITAIRE (HT)"), (450, "TOTAL (HT)")]), (120, [(40, "Description"), (250, "Hours"), (340, "Rate"), (450, "Total")]),
+            (140, [(40, "Safety valve"), (250, "2"), (340, "10.00"), (450, "20.00")]), (160, [(340, "Total HT"), (450, "20.00")]))
+    item, = heuristics.parse([OnePage(*rows)], "x.pdf").items
+    assert (item.description, item.quantity, item.unit_price, item.line_total) == ("Safety valve", 2, 10, 20)
+
+
 @pytest.mark.parametrize("form", TEMPLATES)
-@pytest.mark.parametrize("words", [2, 3])
+@pytest.mark.parametrize("words", [2, 3, 5])
 def test_templates_with_unusual_words_are_never_wrong(form, words, tmp_path):
     """Not every word is known. But then the result must not be VALID."""
     right = 0
@@ -1060,7 +1166,7 @@ def test_templates_with_unusual_words_are_never_wrong(form, words, tmp_path):
 
 
 @pytest.mark.parametrize("form", TEMPLATES)
-@pytest.mark.parametrize("words", [0, 1])
+@pytest.mark.parametrize("words", [0, 1, 4])
 def test_templates_that_people_fill_in(form, words, tmp_path):
     """The layouts of generate_templates.py, as digital PDFs."""
     for seed in range(1, 26):
@@ -1177,6 +1283,8 @@ def test_quantity_and_price_without_a_clear_heading_are_not_certain():
     head = lambda a, b, x, y: heuristics.parse([lines_of(("Harrow & Pike", "Invoice #1234567"), ("Date: 2026-03-14",), ("Currency: USD",), ("Description", a, b, "Total"), ("Safety valve", x, y, "14782.00"), ("Total", "14782.00"))], "x.pdf")
     assert head("Price each", "Count", "778", "19").items[0].quantity == 19
     assert head("Zorblax", "Quux", "778", "19").metadata.audit_status != "VALID"
+    assert head("Zorblax", "Quux", "2274.15", "6.5").metadata.audit_status != "VALID"
+    assert head("Zorblax", "Quux", "2,274", "6.5").metadata.audit_status != "VALID"
 
 
 @pytest.mark.parametrize("text, number", [("Facture n.6070368", "6070368"), ("Invoice number3518582", "3518582"), ("InvoiceNo.6374902", "6374902"), ("Invoice no. Document317", "317"), ("Invoice no. QC8884", "QC8884")])
@@ -1187,7 +1295,7 @@ def test_a_label_that_sticks_to_the_number(text, number):
 
 
 @pytest.mark.parametrize("label, field", [("Solde dû", "gross_total"), ("Balance due", "gross_total"), ("Montant dû", "gross_total"), ("Total inc. VAT", "gross_total"), ("Total partiel", "net_total"), ("Prix HT", "net_total"),
-                                          ("TVQ 9,975 % (9615787510 TQ0001)", "tax_amount"), ("Rédaction d'articles", None), ("Balance", None)])
+                                          ("TVQ 9,975 % (9615787510 TQ0001)", "tax_amount"), ("Rédaction d'articles", None), ("Balance", None), ("Prix total (HT)", "net_total"), ("Total price", "gross_total"), ("Prix unitaire", None), ("Taxes and final total", "gross_total"), ("T. P . S . 798828353 RT0001", "tax_amount"), ("Livraison :", "charge"), ("Total after tax", "gross_total"), ("Taxes applicables", "tax_amount"), ("TVA non applicable", None)])
 def test_more_labels_of_totals(label, field):
     assert (labels.amountLabel(label) or (None,))[0] == field
 
@@ -1204,7 +1312,7 @@ def test_a_larger_total_with_a_tax_is_not_overlooked():
     assert heuristics.parse([page], "x.pdf").metadata.audit_status != "VALID"
 
 
-@pytest.mark.parametrize("text, value", [("30 AOÛT/AUG 2024", "2024-08-30"), ("13 FÉVR/FEB 2027", "2027-02-13"), ("5 mai / May 2026", "2026-05-05"), ("18th of June 2021", "2021-06-18"), ("18 September , 2024", "2024-09-18"), ("Dec . 19th 2023", "2023-12-19"), ("30 AOÛT/SEP 2024", None)])
+@pytest.mark.parametrize("text, value", [("30 AOÛT/AUG 2024", "2024-08-30"), ("13 FÉVR/FEB 2027", "2027-02-13"), ("5 mai / May 2026", "2026-05-05"), ("18th of June 2021", "2021-06-18"), ("18 September , 2024", "2024-09-18"), ("Dec . 19th 2023", "2023-12-19"), ("21stofApril 2027", "2027-04-21"), ("30 AOÛT/SEP 2024", None)])
 def test_a_month_in_two_languages(text, value):
     assert (heuristics.Values([]).date(text) or [None])[0] == value
 
