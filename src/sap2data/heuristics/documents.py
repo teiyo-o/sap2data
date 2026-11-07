@@ -46,6 +46,12 @@ def splitDocuments(pages):
         parts[-1].append(page)
     return parts
 
+def onlyADash(word, other):
+    """Do the two readings differ only in the kind of a dash between letters and numbers, as in "Mar 13–Apr 13"? Beside a number it could be a sign, and in a number without letters anything else."""
+    if len(word) != len(other) or not re.search(r"[^\W\d_]{3}", word):
+        return False
+    return all(a == b or n and a in "-–—" and b in "-–—?" for n, (a, b) in enumerate(zip(word, other)))
+
 def readTwice(header, items, doubts, values):
     """The texts of the result that OCR read in two different ways. Amounts are not among them, because the math checks them."""
     if not doubts:

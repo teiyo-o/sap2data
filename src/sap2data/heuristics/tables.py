@@ -221,6 +221,7 @@ class Table:
             stop = next((n for n, (row, _) in enumerate(waiting) if not self._textOnly(row)), None)
             if stop is not None and not following:
                 waiting = waiting[:stop]
+        waiting = self._withoutTitles(waiting, following)
         if not waiting:
             return
         chain = ([last] if last else []) + [row for row, _ in waiting] + ([following[0]] if following else [])
@@ -229,6 +230,8 @@ class Table:
             cut = max(range(len(spaces)), key=lambda n: (round(spaces[n] / max(spaces), 1), n))
             if self.lines and not self.upper and min(spaces) > 0.8 * max(spaces) and all(any(t and c < min(len(self.lines[-1].texts), len(following[1].texts)) and self.lines[-1].texts[c] and following[1].texts[c] for c, t in enumerate(texts)) for _, texts in waiting):
                 cut = len(waiting)  # as far from both of them, and both have a name already: the rest of the item above
+                if self._hadRoom(waiting[0][0]):
+                    self.unknown.add(f'"{waiting[0][0].text[:40]}" could be a title, or belong to the item above it')
         elif last:
             cut = next((n for n, s in enumerate(spaces) if s > 1.7 * waiting[0][0].height), len(waiting)) or self._furtherDown(waiting, spaces, last, end)
         else:  # the top of a page: text that starts closer than a line above the amounts belongs to them
@@ -242,6 +245,23 @@ class Table:
                 self.lines[-1].extra.append((1, texts))
             elif n >= cut and following:
                 following[1].extra.append((0, texts))
+
+    def _withoutTitles(self, waiting, following):
+        """"Electrical work" on a line of its own that starts further left than all the items: the title of a part of the table, and no text of an item."""
+        lefts = [row.cells[0].x0 for row in [*(line.row for line in self.lines if line.columns is self.columns), following[0] if following else None] if row]
+        if self.upper or len(lefts) < 2:
+            return waiting
+        return [(row, texts) for row, texts in waiting if not (len(row.cells) == 1 and row.text[0].isupper() and len(row.text.split()) < 7 and row.cells[0].x0 < min(lefts) - 0.4 * row.height)]
+
+    def _hadRoom(self, row):
+        """Would the first word of this row have fitted into the line above it? Then the text did not go on here because the column was full."""
+        above = self.lines[-1].row
+        if above is None or len(row.cells) != 1 or not row.cells[0].words or not row.text[0].isupper():
+            return False
+        cell = next((c for c in above.cells if c.x0 < row.cells[0].x1 and row.cells[0].x0 < c.x1), None)
+        widest = max((c.x1 for line in self.lines if line.row for c in line.row.cells if cell and abs(c.x0 - cell.x0) < row.height), default=0)
+        word = row.cells[0].words[0]
+        return cell is not None and cell.x1 + word.x1 - word.x0 + 0.5 * row.height < widest
 
     def _belowItsColumn(self, row, texts, line):
         """A long line of text reaches over the columns beside it. It belongs to the column where it starts."""

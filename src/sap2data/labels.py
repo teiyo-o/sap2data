@@ -148,6 +148,7 @@ def ideas(text):
     text = re.sub(r"\bfact\b(?=\.|\W*n)", "facture ", text)
     text = re.sub(r"\binc\b\.?(?=\s*(?:vat|tax|gst|hst)\b)", "incl ", text)
     text = re.sub(r"to ?be ?paid\b", "payable", text)
+    text = re.sub(r"\bnote d'honoraires\b", "facture", text)
     text = re.sub(r"\bpre[ -]?tax(?:es)?\b", "before tax", text)
     text = re.sub(r"\b(?:after|apres) (?=tax|vat|gst|tva|tps)", "incl ", text)  # "Total after tax" is no tax
     text = re.sub(r"\byou owe\b", "amount due", re.sub(r"\breste (?:due|du)(?=\W*$)", "reste a payer", text))

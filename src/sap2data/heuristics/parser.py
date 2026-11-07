@@ -8,7 +8,7 @@ from .columns import Column, Line, fit, twoNames
 from .constants import CARRY, FOREIGN, OTHER_KIND
 from .currency import SIGN_ONLY, findCurrency
 from .discovery import discover, itemsFromGrid
-from .documents import above, foreign, leftOut, listPrices, readTwice, withoutNumber
+from .documents import above, foreign, leftOut, listPrices, onlyADash, readTwice, withoutNumber
 from .fields import _likeVendor, findAmounts, findBoth, findInSentences, findLabelled, findNumber, findPlaceAndDate, findType, identifier, isTotal, segments
 from .roles import isFree, rowFits
 from .tables import Table
@@ -151,7 +151,7 @@ def parse(pages, source):
         cut = {f"{int(a)}{s}{int(b)}" for a, b in ((day[2], day[3]), (day[3], day[2])) for s in "-./"}
         if any(f"{int(m[1])}{m[2]}{int(m[3])}" in cut for t in texts for m in re.finditer(r"(?<!\d)(\d{1,2})([-./])(\d{1,2})\2(?:19|20)(?!\d)", t)):
             notes.append(f"{UNSURE}: the year of the date seems to be cut off. Other dates have a year with four digits")
-    if header["vendor_id"] is None and any(len(t.split()) < 14 and ({"vendor", "number"} <= set(labels.ideas(t)[0]) or {"vendor", "account"} <= set(labels.ideas(t)[0]) or scanned and 1 < len(t.split()) < 8 and "vendor" in labels.ideas(t)[0] and (len(t.split()) > 2 or not labels.ideas(t)[1])) for t in texts):
+    if header["vendor_id"] is None and any(len(t.split()) < 14 and ({"vendor", "number"} <= set(labels.ideas(t)[0]) or {"vendor", "account"} <= set(labels.ideas(t)[0]) or scanned and 1 < len(t.split()) < 8 and "vendor" in labels.ideas(t)[0] and not any(t.strip() and t.strip() in (i.description or "") for i in items) and (len(t.split()) > 2 or not labels.ideas(t)[1])) for t in texts):
         notes.append(f"{UNSURE}: a label for the vendor number is printed, but its value was not found")
     elif scanned and header["vendor_id"] is None and any(_likeVendor(label) for t in texts for label in re.findall(r"^([^\d:]{8,40}?)\s*:?\s*\w*\d", t)):
         notes.append(f"{UNSURE}: a label that looks like the one of the vendor number is printed, but it is hard to read")
@@ -214,7 +214,7 @@ def parse(pages, source):
             gaps.append("vendor_id")  # one number cannot be both
         if "material" not in names and (any(c.name == "description" and twoNames(c.heading) for c in table.columns or []) or any(twoNames(c.text) for p in pages for r in p.rows for c in r.cells)):  # one column or two?
             gaps += [f"material of item {n}" for n, item in enumerate(items, 1) if not item.material and re.match(r"(?=\S*\d)\S{5,}\s+\S*[^\W\d]{2}", item.description or "")]
-        gaps += readTwice(header, items, [d for p in pages for d in p.doubts], values)
+        gaps += readTwice(header, items, [d for p in pages for d in p.doubts if not onlyADash(*d)], values)
         gaps += leftOut(items, pages, table.columns, values)
         if gaps:
             gaps = list(dict.fromkeys(gaps))
