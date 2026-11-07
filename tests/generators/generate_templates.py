@@ -712,7 +712,166 @@ def sections(seed, other=False):
     return s.done(), answers(items, "VALID", document_number=number, document_date=f"{y0}-{m:02d}-{d:02d}", currency="CAD", net_total=net, tax_amount=sum(values), gross_total=net + sum(values))
 
 
-LAYOUTS = {"generator": generator, "contractor": contractor, "minimal": minimal, "workshop": workshop, "subscription": subscription, "consultant": consultant, "line_taxes": line_taxes, "sections": sections}
+GOODS = [("Boulon galvanisé", "Galvanised bolt"), ("Colle à bois", "Wood glue"), ("Ruban adhésif", "Adhesive tape"), ("Gants de travail", "Work gloves"), ("Pinceau plat", "Flat brush"), ("Équerre en acier", "Steel bracket"), ("Bâche de protection", "Dust sheet"), ("Lame de scie", "Saw blade"),
+         ("Mastic acrylique", "Acrylic sealant"), ("Cheville en nylon", "Nylon plug"), ("Rallonge électrique", "Extension lead"), ("Seau en plastique", "Plastic bucket"), ("Niveau à bulle", "Spirit level"), ("Papier abrasif", "Sandpaper"), ("Corde tressée", "Braided rope"), ("Cadenas laiton", "Brass padlock")]
+
+
+def table_head(s, y, places, heads, dark=False):
+    """One row of headings. places: [(x, side)]"""
+    for (x, side), head in zip(places, heads):
+        s.write(x, y, head, (1, 1, 1) if dark else (0.1, 0.1, 0.12), side=side, bold=True, size=8.5)
+
+
+def totals_block(s, y, rows, lang, sign, left=440, right=550):
+    for n, (label, value) in enumerate(rows):
+        s.write(left, y, label, side="right", bold=n == len(rows) - 1); s.write(right, y, ("-" if value < 0 else "") + amount(abs(value), lang, sign), side="right", bold=n == len(rows) - 1); y += 15
+    return y
+
+
+def two_pages(seed, other=False):
+    """Many items: the table goes on after the page, with its headings again."""
+    r, work, (y0, m, d), s, en, lang, names, any_of = begin("two pages", seed)
+    sign, number = (r.choice(["£", "€"]) if en else "€"), f"{r.randint(10**5, 10**6)}"
+    count, items = r.randint(24, 44), []
+    for n in range(count):
+        a, b = r.sample(GOODS, 2); size = r.choice(["10 mm", "25 mm", "40 cm", "2 L", "x 50", "M8"])
+        q, p = D(r.randint(1, 60)), D(r.randint(20, 9000)) / 100
+        items.append(dict(description=f"{a[1 if en else 0]} {size}", quantity=q, unit_price=p, line_total=q * p))
+    heads, places = (any_of(["Description", "Product"], ["Désignation", "Description"]), any_of(["Quantity", "Qty"], ["Quantité", "Qté"]), any_of(["Unit price", "Price"], ["Prix unitaire", "P.U. HT"]), any_of(["Total", "Amount"], ["Total HT", "Montant"])), ((46, "left"), (360, "right"), (455, "right"), (549, "right"))
+    pages, left, page, y = 2, list(items), 1, 0
+    while left:
+        s.write(42, 50, names[0], bold=True, size=13); s.write(553, 50, any_of([f"Page {page} of {pages}"], [f"Page {page} sur {pages}"]), side="right", size=8)
+        if page == 1:
+            s.write(42, 95, any_of(["Invoice"], ["Facture"]), bold=True, size=18)
+            for n, (label, value) in enumerate([(any_of(["Invoice number", "Invoice no."], ["Numéro de facture", "Facture n°"]), number), (any_of(["Invoice date"], ["Date de facture"]), f"{d:02d}/{m:02d}/{y0}"), (any_of(["Customer"], ["Client"]), names[1])]):
+                s.write(42, 118 + 13 * n, label); s.write(150, 118 + 13 * n, value)
+        else:
+            s.write(42, 66, any_of([f"Invoice {number}"], [f"Facture {number}"]), size=8)
+        y = 185 if page == 1 else 95
+        table_head(s, y, places, heads); s.line(42, y + 5, 553, y + 5); y += 18
+        while left and y < 760:
+            i = left.pop(0)
+            for (x, side), text in zip(places, (i["description"], plain(i["quantity"], lang), amount(i["unit_price"], lang, ""), amount(i["line_total"], lang, ""))):
+                s.write(x, y, text, side=side)
+            y += 17
+        if left or page < pages:
+            s.c.showPage(); page += 1
+            if not left:  # only the totals stand on the last page
+                s.write(42, 50, names[0], bold=True, size=13); s.write(553, 50, any_of([f"Page {page} of {pages}"], [f"Page {page} sur {pages}"]), side="right", size=8); y = 90
+    net = sum(i["line_total"] for i in items); tax = cents(net * 20 / 100)
+    totals_block(s, y + 15, [(any_of(["Subtotal", "Net total"], ["Total HT", "Sous-total"]), net), (any_of(["VAT 20%"], ["TVA 20 %"]), tax), (any_of(["Total due", "Total incl. VAT"], ["Total TTC", "Net à payer"]), net + tax)], lang, sign)
+    return s.done(), answers(items, "VALID", document_number=number, document_date=f"{y0}-{m:02d}-{d:02d}", currency={"£": "GBP", "€": "EUR"}[sign], net_total=net, tax_amount=tax, gross_total=net + tax)
+
+
+def wholesale(seed, other=False):
+    """A dealer: codes, units and a discount in percent on every line."""
+    r, work, (y0, m, d), s, en, lang, names, any_of = begin("wholesale", seed)
+    number, code = f"{r.randint(10**6, 10**7)}", r.choice(["#####", "AA-####", "###.###"])
+    fill = lambda: "".join(str(r.randint(1, 9)) if c == "#" else r.choice("BCDFGHK") if c == "A" else c for c in code)
+    s.write(42, 55, names[0], bold=True, size=15); s.write(42, 70, f"{r.randint(2, 900)} {any_of(['Dock Road, Vancouver BC V6A 1A1'], ['boulevard Industriel, Québec QC G1N 2A1'])}", size=8)
+    s.box(340, 40, 553, 100)
+    for n, (label, value) in enumerate([(any_of(["INVOICE NO.", "Invoice number"], ["FACTURE NO", "No de facture"]), number), (any_of(["DATE", "Invoice date"], ["DATE", "Date de facture"]), f"{y0}-{m:02d}-{d:02d}"), (any_of(["CUSTOMER NO."], ["NO CLIENT"]), str(r.randint(1000, 99999)))]):
+        s.write(347, 56 + 16 * n, label, bold=True, size=8); s.write(546, 56 + 16 * n, value, side="right")
+    s.write(42, 120, any_of(["Sold to:"], ["Vendu à :"]), bold=True); s.write(42, 133, names[1])
+    places, y = ((46, "left"), (115, "left"), (330, "right"), (345, "left"), (430, "right"), (480, "right"), (549, "right")), 165
+    s.fill(42, y - 12, 553, y + 5, (0.85, 0.85, 0.85))
+    table_head(s, y, places, (any_of(["Item no.", "Code", "SKU"], ["Code", "No article", "Réf."]), any_of(["Description"], ["Description", "Désignation"]), any_of(["Qty"], ["Qté"]), any_of(["Unit"], ["Unité"]), any_of(["Unit price", "Price"], ["Prix unitaire", "Prix"]), any_of(["Disc. %"], ["Rem. %", "Esc. %"]), any_of(["Amount", "Extension"], ["Montant"])))
+    items = []
+    for name in r.sample(GOODS, r.randint(2, 12)):
+        q, p, off = D(r.randint(1, 80)), D(r.randint(50, 20000)) / 100, r.choice([None, None, D(5), D(10), D(15)])
+        total = cents(q * p * (100 - (off or 0)) / 100)
+        items.append(dict(material=fill(), description=name[1 if en else 0], quantity=q, unit=any_of(["EA", "BOX"], ["UN", "BTE"]), unit_price=p, discount_percent=off, line_total=total)); y += 18
+        for (x, side), text in zip(places, (items[-1]["material"], items[-1]["description"], plain(q, lang), items[-1]["unit"], amount(p, lang, ""), f"{off}" if off else "", amount(total, lang, ""))):
+            s.write(x, y, text, side=side)
+    net = sum(i["line_total"] for i in items); rates = [("GST 5%", D(5)), ("PST 7%", D(7))] if en else [("TPS 5 %", D(5)), ("TVQ 9,975 %", D("9.975"))]; taxes = [cents(net * rate / 100) for _, rate in rates]
+    s.line(42, y + 8, 553, y + 8)
+    totals_block(s, y + 26, [(any_of(["Subtotal"], ["Sous-total"]), net), *((label, t) for (label, _), t in zip(rates, taxes)), (any_of(["TOTAL", "Total CAD"], ["TOTAL", "Total CAD"]), net + sum(taxes))], lang, "$")
+    return s.done(), answers(items, "VALID", document_number=number, document_date=f"{y0}-{m:02d}-{d:02d}", currency="CAD", net_total=net, tax_amount=sum(taxes), gross_total=net + sum(taxes))
+
+
+def timesheet(seed, other=False):
+    """The hours of a month, one line per day, with the sum of the hours above the totals."""
+    r, work, (y0, m, d), s, en, lang, names, any_of = begin("timesheet", seed)
+    number, sign, rate = f"{y0}/{r.randint(1, 99):02d}", r.choice(["£", "€"]) if en else "€", D(r.randint(5, 24)) * 5
+    s.write(42, 60, any_of(["INVOICE", "Invoice for services"], ["FACTURE", "Facture de prestations"]), bold=True, size=16)
+    for n, (label, value) in enumerate([(any_of(["Invoice no:", "Invoice number:"], ["Facture n° :", "N° de facture :"]), number), (any_of(["Date:", "Issue date:"], ["Date :", "Date d'émission :"]), written(lang, y0, m, 28)), (any_of(["From:"], ["De :"]), names[0]), (any_of(["To:"], ["À :"]), names[1]), (any_of(["Period:"], ["Période :"]), f"{MONTHS[lang][m - 1]} {y0}")]):
+        s.write(42, 85 + 14 * n, label, bold=True); s.write(140, 85 + 14 * n, value)
+    places, y, items = ((42, "left"), (120, "left"), (380, "right"), (465, "right"), (553, "right")), 180, []
+    table_head(s, y, places, (any_of(["Date", "Day"], ["Date", "Jour"]), any_of(["Task", "Work done"], ["Tâche", "Description", "Travail effectué"]), any_of(["Hours"], ["Heures", "Nb heures"]), any_of(["Rate", "Hourly rate"], ["Taux", "Taux horaire"]), any_of(["Total", "Amount"], ["Total", "Montant"])))
+    s.line(42, y + 5, 553, y + 5)
+    for day in sorted(r.sample(range(1, 28), r.randint(3, 14))):
+        q = D(r.randint(2, 18)) / 2; y += 16; name = r.choice(work)[1 if en else 0]
+        items.append(dict(description=name, quantity=q, unit_price=rate, line_total=cents(q * rate)))
+        for (x, side), text in zip(places, (f"{day:02d}/{m:02d}/{y0}", name, plain(q, lang), amount(rate, lang, sign), amount(items[-1]["line_total"], lang, sign))):
+            s.write(x, y, text, side=side)
+    net, hours = sum(i["line_total"] for i in items), sum(i["quantity"] for i in items); tax = cents(net * 20 / 100)
+    s.line(42, y + 7, 553, y + 7); y += 22; s.write(120, y, any_of(["Total hours"], ["Total heures", "Total des heures"]), bold=True); s.write(380, y, plain(hours, lang), side="right", bold=True)
+    totals_block(s, y + 24, [(any_of(["Net", "Subtotal"], ["Total HT", "Montant HT"]), net), (any_of(["VAT at 20%", "VAT (20%)"], ["TVA 20 %"]), tax), (any_of(["Total", "Amount to pay"], ["Total TTC", "Montant à régler"]), net + tax)], lang, sign, 465, 553)
+    return s.done(), answers(items, "VALID", document_number=number, document_date=f"{y0}-{m:02d}-28", currency={"£": "GBP", "€": "EUR"}[sign], net_total=net, tax_amount=tax, gross_total=net + tax)
+
+
+def rental(seed, other=False):
+    """Rented machines: from, to, days and the price of a day."""
+    r, work, (y0, m, d), s, en, lang, names, any_of = begin("rental", seed)
+    machines, number = [("Mini-pelle", "Mini excavator"), ("Bétonnière", "Concrete mixer"), ("Échafaudage", "Scaffolding"), ("Nacelle élévatrice", "Boom lift"), ("Compresseur", "Air compressor"), ("Remorque plateau", "Flatbed trailer")], f"{any_of(['R'], ['L'])}{r.randint(1000, 99999)}"
+    s.write(553, 55, names[0], side="right", bold=True, size=15); s.write(42, 55, any_of(["Rental invoice"], ["Facture de location"]), bold=True, size=15)
+    for n, (label, value) in enumerate([(any_of(["Invoice #", "Invoice no"], ["Facture no", "Numéro de facture"]), number), (any_of(["Invoice date", "Date"], ["Date de facturation", "Date"]), f"{y0}-{m:02d}-28"), (any_of(["Customer"], ["Client"]), names[1])]):
+        s.write(42, 85 + 14 * n, label); s.write(140, 85 + 14 * n, value, bold=True)
+    s.write(553, 85, any_of(["88 Dock Road, Calgary AB T2P 1A1"], ["88 rue du Quai, Trois-Rivières QC G9A 1A1"]), side="right", size=8)
+    places, y, items = ((46, "left"), (270, "right"), (345, "right"), (395, "right"), (470, "right"), (549, "right")), 160, []
+    s.fill(42, y - 12, 553, y + 5, (0.3, 0.3, 0.3))
+    table_head(s, y, places, (any_of(["Equipment", "Description"], ["Équipement", "Description"]), any_of(["From"], ["Du", "Début"]), any_of(["To"], ["Au", "Fin"]), any_of(["Days"], ["Jours"]), any_of(["Rate/day", "Daily rate"], ["Tarif/jour", "Prix par jour"]), any_of(["Total", "Amount"], ["Total", "Montant"])), dark=True)
+    for machine in r.sample(machines, r.randint(1, 5)):
+        a = r.randint(1, 14); b = r.randint(a, 27); q, p = D(b - a + 1), D(r.randint(2000, 45000)) / 100; y += 18
+        items.append(dict(description=machine[1 if en else 0], quantity=q, unit_price=p, line_total=q * p))
+        for (x, side), text in zip(places, (items[-1]["description"], f"{y0}-{m:02d}-{a:02d}", f"{y0}-{m:02d}-{b:02d}", plain(q, lang), amount(p, lang, "$"), amount(q * p, lang, "$"))):
+            s.write(x, y, text, side=side)
+    net = sum(i["line_total"] for i in items); rates = [("GST 5%", D(5))] if en else [("TPS 5 %", D(5)), ("TVQ 9,975 %", D("9.975"))]; taxes = [cents(net * rate / 100) for _, rate in rates]
+    s.line(42, y + 8, 553, y + 8)
+    totals_block(s, y + 26, [(any_of(["Subtotal"], ["Sous-total"]), net), *((label, t) for (label, _), t in zip(rates, taxes)), (any_of(["Total", "Total due"], ["Total", "Total à payer"]), net + sum(taxes))], lang, "$")
+    return s.done(), answers(items, "VALID", document_number=number, document_date=f"{y0}-{m:02d}-28", currency="CAD", net_total=net, tax_amount=sum(taxes), gross_total=net + sum(taxes))
+
+
+def deposit(seed, other=False):
+    """The final bill after a deposit: the total, what was paid before, and the rest."""
+    r, work, (y0, m, d), s, en, lang, names, any_of = begin("deposit", seed)
+    number, sign = f"{any_of(['F', 'INV'], ['FA', 'F'])}{y0}{r.randint(1, 999):03d}", r.choice(["£", "€"]) if en else "€"
+    s.write(42, 58, names[0], bold=True, size=14); s.write(42, 100, any_of(["Final invoice", "Invoice"], ["Facture de solde", "Facture"]) + f" {number}", bold=True, size=14)
+    s.write(42, 118, any_of([f"Date of invoice: {written(lang, y0, m, d)}", f"Issued on {written(lang, y0, m, d)}"], [f"Date de la facture : {written(lang, y0, m, d)}", f"Émise le {written(lang, y0, m, d)}"])); s.write(553, 100, names[1], side="right", bold=True)
+    places, y, items = ((46, "left"), (350, "right"), (450, "right"), (549, "right")), 160, []
+    s.line(42, y - 13, 553, y - 13); table_head(s, y, places, (any_of(["Description", "Work"], ["Désignation", "Travaux"]), any_of(["Qty", "Quantity"], ["Quantité", "Qté"]), any_of(["Unit price"], ["Prix unitaire HT", "PU HT"]), any_of(["Total", "Net amount"], ["Total HT", "Montant HT"]))); s.line(42, y + 6, 553, y + 6)
+    for name in r.sample(work, r.randint(2, 6)):
+        q, p = D(r.randint(1, 30)), D(r.randint(1000, 90000)) / 100; y += 19
+        items.append(dict(description=name[1 if en else 0], quantity=q, unit_price=p, line_total=q * p))
+        for (x, side), text in zip(places, (items[-1]["description"], plain(q, lang), amount(p, lang, sign), amount(q * p, lang, sign))):
+            s.write(x, y, text, side=side)
+    net = sum(i["line_total"] for i in items); tax = cents(net * 20 / 100); paid = cents((net + tax) * r.choice([30, 40, 50]) / 100)
+    s.line(42, y + 8, 553, y + 8)
+    before = f"{r.randint(1, 28):02d}/{m:02d}/{y0 - 1}"
+    totals_block(s, y + 28, [(any_of(["Total excl. VAT", "Subtotal"], ["Total HT"]), net), (any_of(["VAT 20%"], ["TVA 20 %"]), tax), (any_of(["Total incl. VAT", "Total"], ["Total TTC"]), net + tax), (any_of(["Deposit received", f"Deposit paid on {before}"], ["Acompte versé", f"Acompte reçu le {before}"]), -paid), (any_of(["Balance due", "Remaining balance"], ["Solde à payer", "Reste à payer"]), net + tax - paid)], lang, sign)
+    return s.done(), answers(items, "VALID", document_number=number, document_date=f"{y0}-{m:02d}-{d:02d}", currency={"£": "GBP", "€": "EUR"}[sign], net_total=net, tax_amount=tax, gross_total=net + tax)
+
+
+def membership(seed, other=False):
+    """A club or a school: one to three lines with only an amount, no tax."""
+    r, work, (y0, m, d), s, en, lang, names, any_of = begin("membership", seed)
+    number, sign = str(r.randint(100, 99999)), r.choice(["£", "€"]) if en else "€"
+    s.write(297, 60, any_of(["Harbour Rowing Club", "Hill School of Music"], ["Club d'aviron du Port", "École de musique de la Colline"]), side="middle", bold=True, size=16)
+    s.write(297, 100, any_of(["Invoice"], ["Facture"]), side="middle", size=16)
+    s.write(42, 135, any_of([f"Invoice number: {number}"], [f"Numéro de facture : {number}"])); s.write(553, 135, any_of([f"Date: {written(lang, y0, m, d)}"], [f"Date : {written(lang, y0, m, d)}"]), side="right"); s.write(42, 150, any_of([f"Member: {names[1]}"], [f"Membre : {names[1]}"]))
+    y, things = 185, [("Cotisation annuelle", "Annual membership"), ("Licence sportive", "Sports licence"), ("Location de casier", "Locker rental"), ("Stage de printemps", "Spring course"), ("Assurance", "Insurance")]
+    s.box(42, y, 440, y + 18); s.box(440, y, 553, y + 18); s.write(47, y + 12, any_of(["Description", "Details"], ["Description", "Libellé"]), bold=True); s.write(548, y + 12, any_of(["Amount"], ["Montant"]), side="right", bold=True)
+    items = []
+    for name in r.sample(things, r.randint(1, 3)):
+        y += 18; items.append(dict(description=name[1 if en else 0], quantity=None, unit_price=None, line_total=D(r.randint(10, 400))))
+        s.box(42, y, 440, y + 18); s.box(440, y, 553, y + 18); s.write(47, y + 12, items[-1]["description"]); s.write(548, y + 12, amount(items[-1]["line_total"], lang, sign), side="right")
+    y += 18; total = sum(i["line_total"] for i in items)
+    s.box(42, y, 440, y + 18); s.box(440, y, 553, y + 18); s.write(435, y + 12, any_of(["Total", "Total to pay"], ["Total", "Total à payer"]), side="right", bold=True); s.write(548, y + 12, amount(total, lang, sign), side="right", bold=True)
+    s.write(42, y + 45, any_of(["No VAT is charged. Thank you for paying within 30 days."], ["Association non assujettie à la TVA. Merci de régler sous 30 jours."]))
+    return s.done(), answers(items, "VALID", document_number=number, document_date=f"{y0}-{m:02d}-{d:02d}", currency={"£": "GBP", "€": "EUR"}[sign], net_total=None, tax_amount=None, gross_total=total)
+
+
+LAYOUTS = {"two_pages": two_pages, "wholesale": wholesale, "timesheet": timesheet, "rental": rental, "deposit": deposit, "membership": membership, "generator": generator, "contractor": contractor, "minimal": minimal, "workshop": workshop, "subscription": subscription, "consultant": consultant, "line_taxes": line_taxes, "sections": sections}
 TEMPLATES = {"banner": banner, "legal": legal, "letterhead": letterhead, "freelance": freelance}
 
 
