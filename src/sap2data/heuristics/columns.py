@@ -124,6 +124,15 @@ def findHead(rows, index, values, two=False):
             break
         if size > 1 and any(len(row.cells) == 1 and len(row.text.split()) > (3 if row.text.rstrip().endswith(":") else 5) for row in band):
             break  # a sentence above the table
+        if size == 2 and len(band[0].cells) == 1 and len(band[1].cells) > 2:  # "Parts" above "Description | Qty | Price" is the title of the table
+            title = band[0].cells[0]
+            under = [c for c in band[1].cells if c.x0 < title.x1 and title.x0 < c.x1]
+            if len(under) == 1 and len(own := splitHeading(under[0].text)[0]) == 1:
+                both, above = splitHeading(f"{title.text} {under[0].text}")[0], splitHeading(title.text)[0]
+                if len(both) != 1 and [a[0] for a in above] != [own[0][0]]:
+                    break
+            elif not under and index + 2 < len(rows) and len(rows[index + 2].cells) <= len(band[1].cells) and {"description", "line_total"} <= {p[0][0] for c in band[1].cells if len(p := splitHeading(c.text)[0]) == 1}:
+                break  # beside a heading in the middle of its column. The goods below have no cell more than the headings
         if size > 1:
             step, usual = band[-1].top - band[-2].top, 1.4 * (band[-2].top - band[-3].top) if size > 2 else 1.6 * band[-1].height
             if step > usual and any(unknown or not found for found, unknown in (labels.ideas(c.text) for c in band[-1].cells)):

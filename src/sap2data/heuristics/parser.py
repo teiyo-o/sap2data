@@ -74,6 +74,8 @@ def parse(pages, source):
         unknown = unknown | {f"only a number was found as the name of item {', '.join(nameless[:5])}"}
     if kind in ("INVOICE", "PURCHASE_ORDER") and (nameless := [str(n) for n, item in enumerate(items, 1) if not (item.description or item.material)]):
         unknown = unknown | {f"no name was found for item {', '.join(nameless[:5])}"}
+    elif kind in ("INVOICE", "PURCHASE_ORDER") and any(i.description for i in items) and (codes := [str(n) for n, i in enumerate(items, 1) if not i.description]):
+        unknown = unknown | {f"no name was found for item {', '.join(codes[:5])}, but for others"}  # what is taken for the code can be the name
     if unknown and kind != "STOCK_LIST":
         notes.append(f"{UNSURE}: {', '.join(sorted(unknown)[:5])}")
     if kind == "INVOICE" and (taxes := [str(n) for n, i in enumerate(items, 1) if i.quantity is None and i.unit_price is None and i.description and (labels.amountLabel(i.description) or ("",))[0] in ("tax_amount", "net_total", "gross_total")]):
