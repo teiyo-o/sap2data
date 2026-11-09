@@ -5,7 +5,9 @@
 "letterhead": a black head with white text, items without quantity and price, TPS and TVQ.
 "freelance": every label in French and English, values below their labels, often no tax at all.
 
-    python -m tests.generators.generate_templates FOLDER --first 1 --count 20 [--words 0..3]
+    python -m tests.generators.generate_templates FOLDER --first 1 --count 20 [--words 0..5] [--more]
+
+--more: many further layouts instead of these four, from an online shop, a garage, a club, a consultant, with several pages, sections or a deposit (LAYOUTS).
 
 --words: 0 are the usual words. 1 to 5 are other words, fonts and details, each used to test the program on what it was not fixed with.
 2 and 3 are unusual on purpose. The words of 4 and 5 are those that websites with templates and advice about invoices use.
@@ -881,9 +883,10 @@ def main():
     parser.add_argument("--first", type=int, default=1)
     parser.add_argument("--count", type=int, default=5, help="how many bills of each form")
     parser.add_argument("--words", type=int, choices=range(6), default=0, help="1 to 5: other words, fonts and details")
+    parser.add_argument("--more", action="store_true", help="the further layouts instead of the four templates")
     args = parser.parse_args()
     args.folder.mkdir(parents=True, exist_ok=True)
-    for form, make in TEMPLATES.items():
+    for form, make in (LAYOUTS if args.more else TEMPLATES).items():
         for seed in range(args.first, args.first + args.count):
             name = f"{form}_{args.words}_{seed}"
             pdf, right = make(seed, args.words)
