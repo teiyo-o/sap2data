@@ -20,6 +20,7 @@ class Table:
         self.starts = {}  # {page: rows of its items}
         self.recap = {}  # {name of an amount: Found}, from a table that sums up the taxes
         self.steps = []  # how far below an item its further lines stand
+        self.above = set()  # what is printed above the headings: a later page can begin with it, too
 
     def _isSummary(self, rows, index, columns):
         """"Amount paid | Payment document | Date" with one row of values, above the real table."""
@@ -57,7 +58,9 @@ class Table:
                     outside += rows[index:index + size + 1]
                     index += size + 1
                     continue
-                self._attach(waiting, None, last, row)
+                self.above |= {fold(c.text) for r in rows[:index] for c in r.cells if len(c.text) > 3} if not self.starts.get(page.number) else set()
+                if last or not self.lines or self.upper:  # at the top of a page, above the headings that are printed again, stand the name and the number of the bill
+                    self._attach(waiting, None, last, row)
                 columns = withLineNumber(withUnit(columns, rows[index + size:index + size + 4], self.values), rows[index + size:index + size + 6], self.columns)
                 self.columns, self.upper, self.open, waiting, last = withMaterial(columns, rows[index + size:index + size + 6], rows[index:index + size]), None, True, [], None
                 index += size
@@ -76,7 +79,7 @@ class Table:
                 waiting, last, self.summed = [], None, True  # what follows does not belong to the item above it
                 outside.append(row)
                 continue
-            if isTotal(row, self.values) and not self._goesOn(row) or self._sumsUp(row) or self._isRate(row):
+            if isTotal(row, self.values) and not self._goesOn(row) and not self._chargeAsItem(row, texts, places) or self._sumsUp(row) or self._isRate(row):
                 self._attach(waiting, None, last, row)
                 self.open, waiting, last = False, [], None
                 outside.append(row)
@@ -171,6 +174,14 @@ class Table:
         amount = self.values.number(row.cells[1].text)
         return amount is not None and abs(sum(self.values.number(line.texts[c]) or 0 for line in self.lines if c < len(line.texts)) - amount) <= TOLERANCE
 
+    def _chargeAsItem(self, row, texts, places):
+        """"Insurance 198.00" in a table with only names and amounts, exactly below the other names: an item, although it could be the name of a charge."""
+        if self.summed or [c.name for c in self.columns] != ["description", "line_total"] or len(row.cells) != 2 or not all(texts):
+            return False
+        label = labels.amountLabel(row.cells[0].text)
+        above = [line.row.cells[0].x0 for line in self.lines if line.columns is self.columns and line.row] or [self.columns[0].x0]
+        return bool(label) and label[0] == "charge" and abs(row.cells[0].x0 - above[-1]) < 0.3 * row.height and self.values.number(row.cells[1].text) is not None
+
     def _isRate(self, row):
         """Is this "19.00 | 1,000.00 | 190.00", a rate, a base and a tax, in a small table below the items?"""
         if not self.lines or self.columns is self.lines[-1].columns or len(row.cells) != 3:
@@ -222,6 +233,8 @@ class Table:
             if stop is not None and not following:
                 waiting = waiting[:stop]
         waiting = self._withoutTitles(waiting, following)
+        if self.lines and not last and not self.upper:
+            waiting = self._withoutPageHeader(waiting)
         if not waiting:
             return
         chain = ([last] if last else []) + [row for row, _ in waiting] + ([following[0]] if following else [])
@@ -252,6 +265,15 @@ class Table:
         if self.upper or len(lefts) < 2:
             return waiting
         return [(row, texts) for row, texts in waiting if not (len(row.cells) == 1 and row.text[0].isupper() and len(row.text.split()) < 7 and row.cells[0].x0 < min(lefts) - 0.4 * row.height)]
+
+    def _withoutPageHeader(self, waiting):
+        """The first texts of a later page: its header, or the rest of the last item of the page before."""
+        header = [n for n, (row, _) in enumerate(waiting) if labels.titleLabel(row.text) or any(fold(c.text) in self.above or re.search(r"\bpage\W{0,3}\d", fold(c.text)) for c in row.cells)]
+        rest = waiting[header[-1] + 1:] if header else waiting
+        names = [(c.x0, row.height) for line in self.lines if (row := line.row) for c in row.cells]
+        if rest and not all(any(abs(row.cells[0].x0 - x) < 0.4 * height for x, height in names) for row, _ in rest):
+            self.unknown.add(f'"{rest[0][0].text[:40]}" could belong to the item on the page before')
+        return rest
 
     def _hadRoom(self, row):
         """Would the first word of this row have fitted into the line above it? Then the text did not go on here because the column was full."""

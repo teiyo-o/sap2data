@@ -40,7 +40,7 @@ IDEAS = {
     "pay": "pay payable payables payer regler verser remit",
     "paid": "paid paye payee payes payees regle reglee regles verse versee transfer transferred virement vire viree",
     "deposit": "deposit prepaid prepayment advance downpayment acompte acomptes",
-    "discount": "discount discounts disc rebate rebates reduction reductions deduction deductions less allowance remise remises rem rabais escompte ristourne moins",
+    "discount": "discount discounts disc rebate rebates reduction reductions deduction deductions less allowance remise remises rem rabais escompte esc ristourne moins",
     "charge": "shipping handling freight postage packing packaging carriage charges charge surcharge surcharges insurance port transport emballage frais supplement manutention assurance fee fees ecofrais",
     "rounding": "rounding rounded round arrondi arrondis",
     "difference": "difference adjustment ajustement ecart",
@@ -390,6 +390,8 @@ def titleLabel(text):
         return "PAYMENT_ADVICE"
     if "invoice" in have and have <= {"invoice", "tax", "text", "final", "total", "list"}:
         return "INVOICE"
+    if "invoice" in have and len(have) == 2 and have & {"balance", "deposit", "place", "charge"} and re.search(r"^\W*facture d(?:e |')|\binvoice\W*$", fold(text)):
+        return "INVOICE"  # "Facture de solde", "Facture de location", "Freight invoice"
     if "order" in have and have <= {"order", "vendor", "text", "goods"}:
         return "PURCHASE_ORDER"
     return None

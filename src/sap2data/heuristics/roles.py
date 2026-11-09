@@ -183,6 +183,8 @@ def unknownColumns(columns, lines, roles, values):
         if column.name and (column.name != "other" or column.heading) or c in roles.values() or not texts or set(texts) <= CURRENCIES:
             continue
         numbers = all(values.number(t) is not None for t in texts)
+        if not numbers and all(re.search(r"\d\D+\d", t) and values.date(t) for t in texts):
+            continue  # the day of the work, or from when to when something was rented
         if len(texts) == len(lines) and numbers and re.search(r"[a-z]", fold(column.heading)):  # a price, a discount or a quantity that is not in the result
             found.add(f'"{column.heading}" is a column of numbers with an unknown heading')
             continue
