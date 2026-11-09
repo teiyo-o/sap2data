@@ -20,6 +20,7 @@ class Table:
         self.starts = {}  # {page: rows of its items}
         self.recap = {}  # {name of an amount: Found}, from a table that sums up the taxes
         self.steps = []  # how far below an item its further lines stand
+        self.titles = []  # texts below an item that could be the title of the items after them
         self.above = set()  # what is printed above the headings: a later page can begin with it, too
 
     def _isSummary(self, rows, index, columns):
@@ -243,8 +244,8 @@ class Table:
             cut = max(range(len(spaces)), key=lambda n: (round(spaces[n] / max(spaces), 1), n))
             if self.lines and not self.upper and min(spaces) > 0.8 * max(spaces) and all(any(t and c < min(len(self.lines[-1].texts), len(following[1].texts)) and self.lines[-1].texts[c] and following[1].texts[c] for c, t in enumerate(texts)) for _, texts in waiting):
                 cut = len(waiting)  # as far from both of them, and both have a name already: the rest of the item above
-                if self._hadRoom(waiting[0][0]):
-                    self.unknown.add(f'"{waiting[0][0].text[:40]}" could be a title, or belong to the item above it')
+                if not isNote(waiting[0][0].text) and self._hadRoom(waiting[0][0]):
+                    self.titles.append(waiting[0][0].text[:40])
         elif last:
             cut = next((n for n, s in enumerate(spaces) if s > 1.7 * waiting[0][0].height), len(waiting)) or self._furtherDown(waiting, spaces, last, end)
         else:  # the top of a page: text that starts closer than a line above the amounts belongs to them
@@ -282,6 +283,8 @@ class Table:
             return False
         cell = next((c for c in above.cells if c.x0 < row.cells[0].x1 and row.cells[0].x0 < c.x1), None)
         widest = max((c.x1 for line in self.lines if line.row for c in line.row.cells if cell and abs(c.x0 - cell.x0) < row.height), default=0)
+        beside = min((c.x0 for line in self.lines if line.row for c in line.row.cells if cell and c.x0 > widest), default=0)
+        widest = max(widest, beside - row.height)
         word = row.cells[0].words[0]
         return cell is not None and cell.x1 + word.x1 - word.x0 + 0.5 * row.height < widest
 
@@ -314,6 +317,8 @@ class Table:
     def items(self):
         """The items of all tables. Lines below headings of another order have columns of their own."""
         groups = {}
+        if not all(line.extra for line in self.lines):  # if every item has such a line, it is no title
+            self.unknown |= {f'"{text}" could be a title, or belong to the item above it' for text in self.titles}
         for line in self.lines:
             columns = line.columns or self.columns
             groups.setdefault(tuple(c.name for c in columns), (columns, []))[1].append(line)

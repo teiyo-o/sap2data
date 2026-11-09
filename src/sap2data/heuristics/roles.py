@@ -168,7 +168,7 @@ def findRoles(columns, lines, values):
             first["description"] = best
     if "item_no" in first and "material" not in first:  # "Item" above codes, and not above the numbers of the lines
         codes = [t for line in lines if (t := line.texts[first["item_no"]])]
-        if codes and all(re.search(r"[^\W\d]", t) and len(t) > 3 or re.fullmatch(r"\d{4,}", t) and not re.match(r"0*\d{1,4}$", t) for t in codes):
+        if codes and all(re.search(r"[^\W\d]", t) and len(t) > 3 or re.fullmatch(r"\d{4,}", t) and not re.match(r"0*\d{1,4}$", t) or re.fullmatch(r"[1-9]\d\d+(?:[./-]\d{2,})+", t) for t in codes):
             first["material"] = first.pop("item_no")
     return first
 
