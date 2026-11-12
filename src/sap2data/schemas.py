@@ -30,6 +30,9 @@ def slack(quantity, price):
     return max(TOLERANCE, 0.51 * 10 ** -places * abs(quantity))
 
 
+TAX_INSIDE = "The prices of the items include the tax"
+
+
 class LineItem(Model):
     item_no: str | None = None
     material: str | None = None
@@ -129,8 +132,8 @@ class SapDocument(Model):
         if gross is None:
             self._note("No gross total is printed. The items were checked against net_total")
             return None if same(items, net) or same(items + charges, net) else f"Items {items:.2f}, but net_total is {net:.2f}"
-        if net is not None and tax and same(items + charges, gross) and same(net + tax, gross):
-            self._note("The prices of the items include the tax")
+        if tax and same(items + charges, gross) and (same(net + tax, gross) if net is not None else TAX_INSIDE in self.metadata.confidence_notes):
+            self._note(TAX_INSIDE)
             return None
         if not same(items + tax + charges, gross):
             parts = "".join(f" + {name} {value:.2f}" for name, value in (("tax", tax), ("other charges", charges)) if value)

@@ -2,7 +2,7 @@ import re
 from itertools import permutations
 from .. import labels
 from ..labels import fold
-from ..schemas import TOLERANCE, UNREADABLE, UNSURE, Metadata, SapDocument
+from ..schemas import TAX_INSIDE, TOLERANCE, UNREADABLE, UNSURE, Metadata, SapDocument
 from .blocks import itemsFromBlocks
 from .columns import Column, Line, fit, twoNames
 from .constants import CARRY, FOREIGN, OTHER_KIND
@@ -28,6 +28,9 @@ def parse(pages, source):
     if not items:  # "Description" and "Total" are the only columns of some bills
         small = Table(values, two=True)
         rest = [(p.number, small.read(p)) for p in pages]
+        for n, column in enumerate(small.columns or []):
+            if column.name == "material" and len(small.columns) == 2 and all(re.search(r"[^\W\d]{3}", line.texts[n]) and not re.search(r"\d", line.texts[n]) for line in small.lines):
+                column.name = "description"  # "Product" above names, and not above codes
         if small.lines and {c.name for c in small.columns} == {"description", "line_total"}:
             table, blocks, items = small, rest, small.items()
     names = {c.name for c in table.columns or []}
@@ -128,6 +131,15 @@ def parse(pages, source):
         if printed := [f.value for f in found.get("gross_total", []) if f.rank < 1]:
             if header.get("gross_total") is not None and 0.005 < min(abs(p - header["gross_total"]) for p in printed) < 1:
                 notes.append(f"{UNSURE}: the total could be {min(printed, key=lambda p: abs(p - header['gross_total'])):.2f}, too")
+        inside = {f.value for f in found.get("tax_amount", []) if f.value and any(f.value in numbers and "with" in labels.ideas(" ".join(label))[0] for _, rows in blocks for r in rows for label, numbers in segments(r, values))}
+        if goods and header.get("tax_amount") is None and header.get("net_total") in (None, goods) and header.get("gross_total") == goods and len(inside) == 1 and 0.01 < (tax := min(inside)) / (goods - tax) < 0.3:
+            header |= {"tax_amount": tax, "net_total": None}  # "Total 120.00", "Includes VAT 20.00"
+            notes.append(TAX_INSIDE)
+        elif kind == "INVOICE" and goods and not any(p.scanned for p in pages):
+            for name in ("net_total", "tax_amount"):
+                left = [f.value for f in found.get(name, []) if f.way == 0 and f.rank < 1 and 0.005 < f.value < (0.4 if name == "tax_amount" else 1.5) * goods and f.value not in header.values()]
+                if header.get(name) is None and left:
+                    notes.append(f"{UNSURE}: {left[0]:.2f} is printed as {name}, but it does not fit the other amounts")
         if any(p.scanned for p in pages) and header.get("tax_amount") is None and any(f.value for f in found.get("tax_amount", [])):
             notes.append(f"{UNSURE}: a tax is printed, but it does not fit the total")
         if kind != "PAYMENT_ADVICE" and (better := totalsByMath(blocks, items, values, header)):

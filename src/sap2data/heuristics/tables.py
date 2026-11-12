@@ -37,7 +37,7 @@ class Table:
 
     def read(self, page):
         """Take the items from one page. Returns the rows that do not belong to the table."""
-        rows, outside, index, waiting, self.summed = page.rows, [], 0, [], False
+        rows, outside, index, waiting, self.summed, self.scanned = page.rows, [], 0, [], False, page.scanned
         last = None  # the last row that belongs to an item: only what follows closely can belong to it, too
         while index < len(rows):
             row = rows[index]
@@ -96,6 +96,8 @@ class Table:
                 self.starts.setdefault(page.number, []).append(row)
                 last, waiting, self.summed = row, [], False
             else:
+                if page.scanned and not re.search(r"[^\W\d]{2}|\d{2}", row.text):
+                    self.unknown.add(f'"{row.text[:10]}" between the items is what is left of a text that was hard to read')
                 if not self.summed:
                     waiting.append((row, texts))
                 outside.append(row)
@@ -254,6 +256,10 @@ class Table:
         if last and following:
             self.steps += spaces[:cut]
         for n, (row, texts) in enumerate(waiting):
+            if last and following and 0 < n < cut and len(row.cells) == 1 and row.text[0].isupper() and len(row.text.split()) < 7 and not isNote(row.text) and spaces[n] > 1.2 * spaces[n - 1] and spaces[n + 1] > 1.2 * spaces[n - 1]:
+                self.unknown.add(f'"{row.text[:40]}" could be a title, or belong to the item above it')  # further down than the line of details above it
+            if self.scanned and not last and following and len(row.cells) > 1:
+                self.unknown.add(f'"{row.text[:40]}" stands between the headings and the first item, and was hard to read')
             texts = self._belowItsColumn(row, texts, self.lines[-1] if n < cut and self.lines else following[1] if following else None)
             if n < cut and self.lines:
                 self.lines[-1].extra.append((1, texts))
@@ -265,7 +271,19 @@ class Table:
         lefts = [row.cells[0].x0 for row in [*(line.row for line in self.lines if line.columns is self.columns), following[0] if following else None] if row]
         if self.upper or len(lefts) < 2:
             return waiting
-        return [(row, texts) for row, texts in waiting if not (len(row.cells) == 1 and row.text[0].isupper() and len(row.text.split()) < 7 and row.cells[0].x0 < min(lefts) - 0.4 * row.height)]
+        c = next((n for n, column in enumerate(self.columns) if column.name == "description"), 0)
+        names = [line.places[c][0] for line in self.lines if c and line.columns is self.columns and line.places and c < len(line.places) and line.places[c]]
+        rest = []
+        for row, texts in waiting:
+            x, title = row.cells[0].x0, len(row.cells) == 1 and row.text[0].isupper() and len(row.text.split()) < 7
+            if title and x < min(lefts) - 0.4 * row.height:
+                continue
+            if title and names and x < min(names) - row.height and re.match(r"[^\W\d]{3}", row.text) and not isNote(row.text):  # below the numbers or codes that stand before the names
+                if all(column.name in ("item_no", "quantity", "unit") for column in self.columns[:c]):
+                    continue
+                self.unknown.add(f'"{row.text[:40]}" could be a title, or belong to the item above it')
+            rest.append((row, texts))
+        return rest
 
     def _withoutPageHeader(self, waiting):
         """The first texts of a later page: its header, or the rest of the last item of the page before."""
@@ -293,7 +311,7 @@ class Table:
         if self.upper or line is None or not line.places or len(row.cells) != 1 or not re.search(r"[^\W\d]{3}", row.text) or len(texts) != len(self.columns) or len(line.places) != len(texts):
             return texts
         names = [c.name for c in self.columns]
-        if "description" in names and texts[names.index("description")]:
+        if "description" in names and texts[names.index("description")] == row.text:
             return texts
         goods = ("description",) if "description" in names else ("material", "item_no", None)
         c = next((c for c, place in enumerate(line.places) if place and names[c] in goods and abs(place[0] - row.cells[0].x0) < 0.4 * row.height), None)

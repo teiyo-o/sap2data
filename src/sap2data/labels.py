@@ -34,7 +34,7 @@ IDEAS = {
     "base": "base basis taxable imposable",
     "tax": "tax taxes vat gst hst pst qst rst tps tvq tvp tvh tva taxe sgst cgst igst",
     "without": "without excl exclusive excluding excluded ex before hors avant sans",
-    "with": "comprises with incl including inclusive included avec dont compris comprise incluse inclus incluses",
+    "with": "comprises with incl includes include including inclusive included avec dont compris comprise incluse inclus incluses",
     "gross": "gross brut brute bruts ttc",
     "final": "final finale grand end",
     "pay": "pay payable payables payer regler verser remit",
@@ -198,6 +198,8 @@ def amountLabel(text):
     have = set(found)
     if re.search(r"\b(?:until|jusqu|avant le|no later than)\b", fold(text)):
         return None  # "Payable until" is the label of a date
+    if found == ["tax", "invoice"] or re.search(r"\b\d+\W{0,2}(?:days?|jours?)\b|^\W*net\W{0,2}\d+\W*$", fold(text)):
+        return None  # "Tax invoice" is a title, and "14 days net" says when to pay
     if have == {"price", "net"} and not unknown:
         return "net_total", 1  # "Prix HT"
     if have in ({"price", "gross"}, {"price", "final"}) and not unknown:

@@ -191,7 +191,7 @@ def findHead(rows, index, values, two=False):
         score, before, strange = worth(columns), strange, sum(c.name is None for c in columns)
         if size > 1 and strange <= before and best[1]:
             score = max(score, best[0])  # every word of the next line belongs to a heading
-        if score > best[0] - 0.01 and known & set(NUMERIC) and known & {"description", "material", "quantity", "unit_price", "reference"} and (len(known) >= 3 or len(columns) >= 3 and ({"line_total"} < known or {"quantity", "material"} <= known) or two and size == 1 and known == {"description", "line_total"} and len(columns) == 2):
+        if score > best[0] - 0.01 and known & set(NUMERIC) and known & {"description", "material", "quantity", "unit_price", "reference"} and (len(known) >= 3 or len(columns) >= 3 and ({"line_total"} < known or {"quantity", "material"} <= known) or two and size == 1 and known in ({"description", "line_total"}, {"material", "line_total"}) and len(columns) == 2):
             best = (score, columns, size)
     if best[2] > 1 and len((lone := rows[index + best[2] - 1]).cells) == 1 and lone.text[0].islower() and labels.ideas(lone.text)[1] == len(lone.text.split()):
         return best[0], best[1], best[2] - 1  # on a later page: the last word of the item before, and no part of the heading above it

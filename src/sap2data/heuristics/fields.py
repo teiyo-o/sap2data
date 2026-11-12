@@ -56,6 +56,8 @@ def segments(row, values):
 
 def meaning(parts):
     """amountLabel() of a label in several cells. Cells on its left can belong to something else."""
+    if len(parts) > 1 and labels.amountLabel(parts[-1]) and not set(labels.ideas(" ".join(parts[:-1]))[0]) - {"payment", "text", "number", "account", "delivery", "customer", "date"}:
+        parts = parts[-1:]  # "Payment details | Net total": a text beside the totals
     for n in range(len(parts)):
         if found := labels.amountLabel(" ".join(parts[n:])):
             return found[0], found[1] + 0.1 * n
@@ -315,7 +317,13 @@ def findType(pages):
                     sure = height > 1.15 * usual or len(row.cells) == 1 and not rest and ":" not in cell.text
                 if kind and (sure or height > 1.2 * usual):
                     found.append((round(height * (1 if not rest else 0.8) * (1 if sure else 0.7), 1), -page.number, -row.top, kind, rest or (f"#{number}" if (number := numberBelow(page.rows, index, cell)) else None)))
-    return max(found, key=lambda f: f[:3])[3:] if found else (None, None)
+    if not found:
+        return None, None
+    best = max(found, key=lambda f: f[:3])
+    bill = max((f for f in found if f[3] == "INVOICE" and (f[4] or f[0] > 1.2 * usual)), key=lambda f: f[:3], default=None)
+    if best[3] == "PURCHASE_ORDER" and bill and best[0] <= 1.25 * usual:
+        return bill[3:]  # "Purchase order R43787" in the usual size, on a bill: the order that it is for
+    return best[3:]
 
 def findBoth(blocks, values, kind):
     """Values of labels such as "Number / Date"."""
