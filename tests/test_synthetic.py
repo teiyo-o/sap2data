@@ -12,7 +12,7 @@ import pytest
 from tools.json_to_sqlite import load
 from tests.generators.generate_hard import TRICKS, make_hard, mixture
 from tests.generators.generate_pictures import FORMS, make_photo, make_picture
-from tests.generators.generate_templates import TEMPLATES
+from tests.generators.generate_templates import LAYOUTS, TEMPLATES
 from tests.generators.generate_synthetic import make
 from sap2data import ParseError, cli, dollar, exporter, heuristics, labels, llm_fallback, ocr, parse_documents, parse_pdf, router
 from sap2data.schemas import LineItem, SapDocument
@@ -1119,6 +1119,90 @@ def test_labels_that_many_bills_have(name):
             return (labels.amountLabel(label) or (None,))[0]
         return found[0][0] if len(found := heuristics.splitHeading(label)[0]) == 1 else None
     assert [(label, field(label)) for label in COMMON_LABELS[name].split("|") if field(label) != name] == []
+
+
+@pytest.mark.parametrize("form", LAYOUTS)
+def test_more_layouts(form, tmp_path):
+    for seed in range(1, 31):
+        pdf, want = LAYOUTS[form](seed)
+        (tmp_path / "new.pdf").write_bytes(pdf)
+        document = parse_pdf(tmp_path / "new.pdf", use_llm=False)
+        check(document, want)
+        assert (document.metadata.audit_status, document.net_total, document.tax_amount, document.other_charges) == (want["status"], want["net_total"], want["tax_amount"], want["other_charges"]), (seed, document.metadata.confidence_notes)
+
+
+@pytest.mark.parametrize("form,seed", [("generator", 3), ("contractor", 4), ("workshop", 5), ("sections", 6), ("deposit", 7)])
+def test_photos_of_more_layouts(form, seed, tmp_path):
+    """A picture of a bill in one of these layouts."""
+    pdf, want = LAYOUTS[form](seed)
+    (tmp_path / "bill.pdf").write_bytes(pdf)
+    make_photo(tmp_path / "bill.pdf", tmp_path / "bill.jpg", seed, 4032)
+    document = parse_pdf(tmp_path / "bill.jpg", use_llm=False)
+    check(document, want)
+    assert document.metadata.audit_status == want["status"]
+
+
+HEAD = [(40, "Description"), (250, "Quantity"), (350, "Unit price"), (450, "Amount")]
+FACTS = (0, [(40, "Harrow & Pike"), (400, "Invoice #36258")]), (30, [(40, "Date: 2026-03-14")]), (45, [(40, "Currency: EUR")])
+
+
+def goods(y, name, quantity, x=40):
+    return y, [*([(x, name)] if name else []), (250, str(quantity)), (350, "10.00"), (450, f"{quantity * 10}.00")]
+
+
+@pytest.mark.parametrize("top", [[(0, [(40, "Harrow & Pike"), (400, "Page 2 of 2")])], [(0, [(40, "Harrow & Pike")]), (15, [(40, "Invoice 36258")])], [(0, [(40, "Page 2 / 2")])]])
+@pytest.mark.parametrize("again", [True, False])
+@pytest.mark.parametrize("items", [True, False])
+def test_the_header_of_a_later_page_belongs_to_no_item(top, again, items):
+    """With or without the headings printed again, and also when only the totals stand on the last page."""
+    one = OnePage(*FACTS, (100, HEAD), goods(120, "Safety valve", 2), goods(140, "Brass hinge", 3))
+    two = OnePage(*top, *([(60, HEAD)] if again else []), *([goods(80, "Oak board", 4)] if items else []), (120, [(350, "Total"), (450, "90.00" if items else "50.00")]))
+    two.number = 2
+    document = heuristics.parse([one, two], "x.pdf")
+    assert [i.description for i in document.items] == ["Safety valve", "Brass hinge", *(["Oak board"] if items else [])]
+
+
+@pytest.mark.parametrize("title, x", [("Electrical work", 30), ("Electrical work", 40)])
+def test_the_title_of_a_section_is_never_silently_part_of_a_name(title, x):
+    page = OnePage(*FACTS, (100, HEAD), goods(120, "Safety valve", 2), goods(135, "Brass hinge of steel", 3), (150, [(x, title)]), goods(165, "Oak board", 4), (200, [(350, "Total"), (450, "90.00")]))
+    document = heuristics.parse([page], "x.pdf")
+    if [i.description for i in document.items] != ["Safety valve", "Brass hinge of steel", "Oak board"]:
+        assert document.metadata.audit_status != "VALID"
+    else:
+        assert document.metadata.audit_status == "VALID"
+
+
+def test_items_without_a_name_beside_others_that_have_one():
+    page = OnePage(*FACTS, (100, HEAD), goods(120, "Safety valve", 2), goods(140, "", 3), goods(160, "Oak board", 4), (200, [(350, "Total"), (450, "90.00")]))
+    assert heuristics.parse([page], "x.pdf").metadata.audit_status != "VALID"
+
+
+@pytest.mark.parametrize("x", [40, 235])
+def test_the_title_above_a_table_is_no_column(x):
+    page = OnePage(*FACTS, (88, [(x, "Parts")]), (100, HEAD), goods(120, "Safety valve", 2), goods(140, "Brass hinge", 3), (200, [(350, "Total"), (450, "50.00")]))
+    assert [i.description for i in heuristics.parse([page], "x.pdf").items] == ["Safety valve", "Brass hinge"]
+
+
+def test_an_insurance_can_be_an_item():
+    page = OnePage(*FACTS, (100, [(40, "Description"), (450, "Amount")]), (120, [(40, "Membership"), (450, "20.00")]), (140, [(40, "Insurance"), (450, "30.00")]), (170, [(350, "Total"), (450, "50.00")]))
+    document = heuristics.parse([page], "x.pdf")
+    assert ([(i.description, i.line_total) for i in document.items], document.other_charges) == ([("Membership", 20), ("Insurance", 30)], None)
+
+
+@pytest.mark.parametrize("title, kind", [("Facture de solde", "INVOICE"), ("Facture de location", "INVOICE"), ("Freight invoice", "INVOICE"), ("Facture d'acompte", "INVOICE"), ("Note d'honoraires", "INVOICE"), ("Invoice balance", None), ("Lieu de facturation", None)])
+def test_titles_of_special_bills(title, kind):
+    assert labels.titleLabel(title) == kind
+
+
+def test_a_name_that_goes_on_below_the_heading_of_the_next_page():
+    """The last word of an item is no part of the heading that is printed again above it."""
+    heading = [(40, "Item"), (90, "Description del'article"), (250, "Quantité UQ"), (350, "Prix unitaire"), (450, "Montant net")]
+    one = OnePage((0, [(40, "Harrow & Pike"), (400, "Invoice #36258")]), (30, [(40, "Date: 2026-03-14")]), (45, [(40, "Currency: EUR")]), (100, heading),
+                  (120, [(40, "10"), (90, "Safety valve"), (250, "2 PC"), (350, "10.00"), (450, "20.00")]), (140, [(40, "20"), (90, "Brass hinge,"), (250, "3 PC"), (350, "10.00"), (450, "30.00")]))
+    two = OnePage((30, heading), (41, [(90, "varnished")]), (60, [(40, "30"), (90, "Oak board"), (250, "4 PC"), (350, "10.00"), (450, "40.00")]), (90, [(350, "Total"), (450, "90.00")]))
+    two.number = 2
+    names = [i.description for i in heuristics.parse([one, two], "x.pdf").items]
+    assert "varnished" in " ".join(n or "" for n in names)
 
 
 @pytest.mark.parametrize("label", ["Numéro unique de la facture :", "Numérotation de la facture :", "Unique invoice number:"])
