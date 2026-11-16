@@ -1131,6 +1131,24 @@ def test_more_layouts(form, tmp_path):
         assert (document.metadata.audit_status, document.net_total, document.tax_amount, document.other_charges) == (want["status"], want["net_total"], want["tax_amount"], want["other_charges"]), (seed, document.metadata.confidence_notes)
 
 
+@pytest.mark.parametrize("label, value", [("Includes VAT 20%", 20), ("dont TVA 20 %", 20), ("VAT 20% included", 20)])
+def test_a_tax_inside_of_the_prices(label, value):
+    page = OnePage(*FACTS, (100, HEAD), goods(120, "Safety valve", 5), goods(140, "Brass hinge", 7), (170, [(350, "Total"), (450, "120.00")]), (185, [(330, label), (450, f"{value}.00")]))
+    document = heuristics.parse([page], "x.pdf")
+    assert (document.metadata.audit_status, document.net_total, document.tax_amount, document.gross_total) == ("VALID", None, value, 120)
+
+
+def test_a_printed_tax_that_does_not_fit_is_not_ignored():
+    page = OnePage(*FACTS, (100, HEAD), goods(120, "Safety valve", 5), goods(140, "Brass hinge", 7), (170, [(350, "Total"), (450, "120.00")]), (185, [(350, "VAT 20%"), (450, "24.00")]))
+    assert heuristics.parse([page], "x.pdf").metadata.audit_status != "VALID"
+
+
+def test_a_text_beside_the_totals():
+    page = OnePage(*FACTS, (100, HEAD), goods(120, "Safety valve", 5), (170, [(40, "Payment details"), (350, "Net total"), (450, "50.00")]), (185, [(350, "VAT 20%"), (450, "10.00")]), (200, [(350, "Total"), (450, "60.00")]))
+    document = heuristics.parse([page], "x.pdf")
+    assert (document.metadata.audit_status, document.net_total, document.tax_amount, document.gross_total) == ("VALID", 50, 10, 60)
+
+
 @pytest.mark.parametrize("form,seed", [("generator", 3), ("contractor", 4), ("workshop", 5), ("sections", 6), ("deposit", 7)])
 def test_photos_of_more_layouts(form, seed, tmp_path):
     """A picture of a bill in one of these layouts."""
@@ -1181,6 +1199,30 @@ def test_items_without_a_name_beside_others_that_have_one():
 def test_the_title_above_a_table_is_no_column(x):
     page = OnePage(*FACTS, (88, [(x, "Parts")]), (100, HEAD), goods(120, "Safety valve", 2), goods(140, "Brass hinge", 3), (200, [(350, "Total"), (450, "50.00")]))
     assert [i.description for i in heuristics.parse([page], "x.pdf").items] == ["Safety valve", "Brass hinge"]
+
+
+@pytest.mark.parametrize("label", ["Bon de commande", "Purchase order"])
+def test_the_order_of_a_bill_is_not_its_title(label):
+    """The usual text can be read a little higher than the title is, when that is hardly larger."""
+    one = OnePage((0, [(40, "Harrow & Pike"), (300, "Facture B75680" if "commande" in label else "Invoice B75680")]), (16, [(300, "Date"), (400, "23/12/2025")]), (32, [(300, label), (400, "R43787")]), (45, [(40, "Currency: EUR")]),
+                  (100, HEAD), goods(120, "Safety valve", 2), goods(140, "Brass hinge", 3), (200, [(350, "Total"), (450, "50.00")]))
+    document = heuristics.parse([one], "x.pdf")
+    assert (document.document_type, document.document_number) == ("INVOICE", "B75680")
+
+
+@pytest.mark.parametrize("below, x", [("2 year warranty", 90), ("Electrical work", 40)])
+def test_a_line_below_the_name_when_a_number_stands_before_it(below, x):
+    """All of it belongs to the name, also the number that it starts with. Below the numbers of the lines, it is a title."""
+    row = lambda y, n, name, q: (y, [(40, str(n)), (90, name), (250, str(q)), (350, "10.00"), (450, f"{q * 10}.00")])
+    page = OnePage(*FACTS, (100, [(40, "No."), (90, "Description"), (250, "Quantity"), (350, "Unit price"), (450, "Amount")]), row(120, 1, "Safety valve", 2), row(135, 2, "Brass hinge", 3), (150, [(x, below)]), row(165, 3, "Oak board", 4), (200, [(350, "Total"), (450, "90.00")]))
+    document = heuristics.parse([page], "x.pdf")
+    names = [i.description for i in document.items]
+    assert names[0] == "Safety valve" and names[2] == "Oak board" and names[1] in ("Brass hinge", f"Brass hinge {below}") and (x == 90 or names[1] == "Brass hinge")
+
+
+@pytest.mark.parametrize("text", ["14 days net", "Net 30", "30 jours net", "Tax invoice"])
+def test_terms_and_titles_are_no_label_of_an_amount(text):
+    assert labels.amountLabel(text) is None
 
 
 def test_an_insurance_can_be_an_item():
