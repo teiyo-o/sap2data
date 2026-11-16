@@ -11,6 +11,7 @@ import pytest
 
 from tools.json_to_sqlite import load
 from tests.generators.generate_hard import TRICKS, make_hard, mixture
+from tests.generators.generate_any import bill as any_layout, wild_bill
 from tests.generators.generate_pictures import FORMS, make_photo, make_picture
 from tests.generators.generate_templates import LAYOUTS, TEMPLATES
 from tests.generators.generate_synthetic import make
@@ -1129,6 +1130,21 @@ def test_more_layouts(form, tmp_path):
         document = parse_pdf(tmp_path / "new.pdf", use_llm=False)
         check(document, want)
         assert (document.metadata.audit_status, document.net_total, document.tax_amount, document.other_charges) == (want["status"], want["net_total"], want["tax_amount"], want["other_charges"]), (seed, document.metadata.confidence_notes)
+
+
+@pytest.mark.parametrize("make, first", [(make, first) for make in (any_layout, wild_bill) for first in (1, 101, 201)])
+def test_layouts_put_together_at_random(make, first, tmp_path):
+    """Whatever the layout is: a wrong result is never "VALID", and most of them are right."""
+    right = 0
+    for seed in range(first, first + 100):
+        pdf, want = make(seed)
+        (tmp_path / "any.pdf").write_bytes(pdf)
+        document = parse_pdf(tmp_path / "any.pdf", use_llm=False)
+        if document.metadata.audit_status == "VALID":
+            check(document, want)
+            assert (document.net_total, document.tax_amount, document.other_charges) == (want["net_total"], want["tax_amount"], want["other_charges"]), seed
+            right += 1
+    assert right > 80
 
 
 @pytest.mark.parametrize("label, value", [("Includes VAT 20%", 20), ("dont TVA 20 %", 20), ("VAT 20% included", 20)])
