@@ -19,6 +19,8 @@ SURE_LETTER = 0.8  # below this, a letter counts as not certain
 
 UNEVEN = 0.85  # the paper is this much darker in one place than in another
 
+FADED = 90  # on a page whose darkest ink is lighter than this, the contrast is turned up
+
 MAX_PICTURE = 100_000_000  # pixels. Larger pictures would need too much memory
 
 SMALL_PICTURE = 900  # pixels on the long side. A page needs more to be readable
@@ -260,6 +262,10 @@ def _ocrWords(image, closer=None):
             image, turns = np.ascontiguousarray(np.rot90(image, 2)), turns + 2
             continue
         break
+    if (strong := _fullContrast(image)) is not image and len(more := _findLines(engine, strong)):  # pale small print that was overlooked
+        more = np.array([b for b in more if np.linalg.norm(b[1] - b[0]) > 3 * np.linalg.norm(b[3] - b[0]) and not any(_over(b, other) for other in boxes)], np.float32).reshape(-1, 4, 2)
+        boxes, crops = np.concatenate([boxes, more]), list(crops) + (list(engine.get_crop_img_list(image, more)) if len(more) else [])
+    del strong
     boxes, cuts = _cutAtLines(image, boxes)
     if cuts:
         crops = engine.get_crop_img_list(image, boxes)
@@ -393,6 +399,23 @@ def _evenLight(image):
         return image
     paper = cv2.resize(np.maximum(paper, int(0.35 * light)), (wide, high))  # a black picture stays black
     return cv2.merge([cv2.divide(image[:, :, n], paper, scale=250) for n in range(3)])
+
+def _over(box, other):
+    """Does this box lie over a part of the other one?"""
+    (ax, ay), (bx, by) = box.min(axis=0), box.max(axis=0)
+    (cx, cy), (dx, dy) = other.min(axis=0), other.max(axis=0)
+    return min(bx, dx) > max(ax, cx) and min(by, dy) - max(ay, cy) > 0.3 * min(by - ay, dy - cy)
+
+def _fullContrast(image):
+    """On a faded page, the darkest ink is grey and small print hardly visible. Then the ink becomes black again, and the paper stays white."""
+    import cv2
+    import numpy as np
+
+    dark, paper = np.percentile(image[::4, ::4, 1], (0.3, 60))
+    if dark < FADED or paper - dark < 40:
+        return image
+    levels = np.clip((np.arange(256) - dark) * 250 / (paper - dark), 0, 255).astype(np.uint8)
+    return cv2.LUT(image, levels)
 
 def _findLines(engine, image):
     """The corners of every line of text."""
