@@ -181,6 +181,58 @@ def _fromOriginal(engine, box, closer, turns, shape):
     size = np.array([part.shape[1] / (x1 - x0), part.shape[0] / (y1 - y0)])
     return engine.get_crop_img_list(np.ascontiguousarray(part), [((corners - (x0, y0)) * size).astype(np.float32)])[0]
 
+def _cutOff(engine, image, boxes, crops):
+    """[(number, wider box)] of the lines whose ink goes on beyond their box: pale letters at the end of a line are easily overlooked."""
+    import cv2
+    import numpy as np
+
+    found = []
+    centres = boxes.mean(axis=1)
+    for n, (box, crop) in enumerate(zip(boxes, crops)):
+        high, wide = np.linalg.norm(box[3] - box[0]), np.linalg.norm(box[1] - box[0])
+        if wide < 2 * high or high < 8:
+            continue
+        gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY) if crop.ndim == 3 else crop
+        paper, ink = np.percentile(gray, 85), np.percentile(gray, 5)
+        if paper - ink < 25:
+            continue  # white text on a dark band, or nothing to go by
+        along, new = (box[1] - box[0]) / wide, box.copy()
+        for side in (1, -1):
+            a, b = (box[1], box[2]) if side == 1 else (box[0], box[3])
+            room = 1.6 * high
+            for m, other in enumerate(boxes):  # up to the next text on this line
+                if m != n and abs(centres[m] - centres[n])[1] < 0.9 * high + abs(along[1]) * abs(centres[m] - centres[n])[0]:
+                    space = (((other[0] + other[3]) / 2 - (a + b) / 2) if side == 1 else ((a + b) / 2 - (other[1] + other[2]) / 2)) @ along
+                    if space > -0.5 * high:
+                        room = min(room, space - 0.15 * high)
+            if room < 0.3 * high:
+                continue
+            step = side * along * room
+            quad = np.array([a, a + step, b + step, b] if side == 1 else [a + step, a, b, b + step], np.float32)
+            if quad.min() < 0 or quad[:, 0].max() >= image.shape[1] or quad[:, 1].max() >= image.shape[0]:
+                continue
+            strip = engine.get_crop_img_list(image, quad[None])[0]
+            strip = cv2.cvtColor(strip, cv2.COLOR_BGR2GRAY) if strip.ndim == 3 else strip
+            strip = strip if side == 1 else strip[:, ::-1]
+            dark = strip[int(0.15 * len(strip)):int(0.85 * len(strip))] < paper - 0.45 * (paper - ink)
+            share, unit = dark.mean(axis=0), strip.shape[1] / room
+            if (share > 0.9).any():
+                continue  # a drawn line
+            columns = np.flatnonzero(share > 0.08)
+            end = 0
+            for x in columns:
+                if x - end > 0.4 * high * unit:
+                    break
+                end = int(x) + 1
+            part = dark[:, :end]
+            if end > 0.2 * high * unit and part.any(axis=1).mean() > 0.4 and part.mean() > 0.08:
+                step = side * along * min(room, end / unit + 0.12 * high)
+                for corner in (1, 2) if side == 1 else (0, 3):
+                    new[corner] = box[corner] + step
+        if (new != box).any():
+            found.append((n, new))
+    return found
+
 def _ocrWords(image, closer=None):
     """[(four corners, word, confidence)] of a picture, and [(word, other reading)] of the words that are not certain.
 
@@ -220,6 +272,8 @@ def _ocrWords(image, closer=None):
     if apart := _partBoxes(image, boxes):
         boxes = np.array(list(apart.values()), np.float32)
         crops = [crops[n] if n >= 0 else engine.get_crop_img_list(image, [box])[0] for n, box in zip(apart, boxes)]
+    for n, box in _cutOff(engine, image, boxes, crops):
+        boxes[n], crops[n] = box, engine.get_crop_img_list(image, box[None])[0]
     texts = _read(engine, crops)
     words, doubts, lines, pieces, single = [], [], [], [], []
     for box, crop, (text, score, sure) in zip(boxes, crops, texts):
@@ -247,6 +301,12 @@ def _ocrWords(image, closer=None):
         for part, a, b in placed:
             top, bottom = box[1] - box[0], box[2] - box[3]
             words.append(([box[0] + a * top, box[0] + b * top, box[3] + b * bottom, box[3] + a * bottom], part, score))
+    for a in lines:  # two places that lie over each other: "the ground flo" and "oor"
+        for b in lines:
+            (_, right, low, _), (start, _, _, end) = a[0], b[0]
+            high = np.linalg.norm(end - start)
+            if a is not b and b[0].mean(axis=0)[0] > a[0].mean(axis=0)[0] and abs((right + low - start - end)[1]) < 0.8 * high and -2.5 * high < (start - right)[0] < -0.15 * high and a[2][-1].isalpha() and b[2][0].islower():
+                doubts.append((b[2].split()[0], "nothing"))
     seen = {part.strip(".,:;()") for _, part, _ in words}
     doubts += [(w, other) for w in seen if len(w) > 4 for at in re.finditer("m", w) if (other := w[:at.start()] + "rn" + w[at.end():]) in seen]  # "Fumiture" and "Furniture" on one page
     return words + [(cut, "|", 1.0) for cut in cuts], doubts  # groupRows() starts a new cell at every "|"
