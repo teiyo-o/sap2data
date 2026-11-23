@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pypdfium2
 import pytest
 
 from tools.json_to_sqlite import load
@@ -1145,6 +1146,18 @@ def test_layouts_put_together_at_random(make, first, tmp_path):
             assert (document.net_total, document.tax_amount, document.other_charges) == (want["net_total"], want["tax_amount"], want["other_charges"]), seed
             right += 1
     assert right > 80
+
+
+@pytest.mark.parametrize("seed", [94080, 94013, 94021])
+def test_small_print_on_a_faded_page(seed, tmp_path):
+    """The whole page is pale, and grey small print even more."""
+    pdf, want = wild_bill(seed)
+    picture = pypdfium2.PdfDocument(pdf)[0].render(scale=200 / 72).to_pil().convert("L").point(lambda v: 150 + v * 100 // 255)
+    picture.convert("RGB").save(tmp_path / "pale.png")
+    document = parse_pdf(tmp_path / "pale.png", use_llm=False)
+    if document.metadata.audit_status == "VALID":
+        check(document, want)
+    assert [len((i.description or "").split()) for i in document.items] == [len(i["description"].split()) for i in want["items"]]
 
 
 @pytest.mark.parametrize("label, value", [("Includes VAT 20%", 20), ("dont TVA 20 %", 20), ("VAT 20% included", 20)])
