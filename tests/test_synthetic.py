@@ -1160,6 +1160,13 @@ def test_small_print_on_a_faded_page(seed, tmp_path):
     assert [len((i.description or "").split()) for i in document.items] == [len(i["description"].split()) for i in want["items"]]
 
 
+def test_a_title_above_the_name_of_the_next_item():
+    """A line above an item can be a title or a part of its name. Nothing tells which."""
+    page = OnePage(*FACTS, (100, HEAD), goods(120, "Safety valve", 5), goods(140, "Brass hinge", 7), (160, [(100, "Preparation")]), goods(168, "Wood glue", 3), (200, [(350, "Total"), (450, "150.00")]))
+    document = heuristics.parse([page], "x.pdf")
+    assert document.metadata.audit_status != "VALID" or [i.description for i in document.items] == ["Safety valve", "Brass hinge", "Wood glue"]
+
+
 @pytest.mark.parametrize("label, value", [("Includes VAT 20%", 20), ("dont TVA 20 %", 20), ("VAT 20% included", 20)])
 def test_a_tax_inside_of_the_prices(label, value):
     page = OnePage(*FACTS, (100, HEAD), goods(120, "Safety valve", 5), goods(140, "Brass hinge", 7), (170, [(350, "Total"), (450, "120.00")]), (185, [(330, label), (450, f"{value}.00")]))
