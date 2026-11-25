@@ -21,6 +21,7 @@ class Table:
         self.recap = {}  # {name of an amount: Found}, from a table that sums up the taxes
         self.steps = []  # how far below an item its further lines stand
         self.titles = []  # texts below an item that could be the title of the items after them
+        self.over = []  # the same, but above the item that they were added to
         self.above = set()  # what is printed above the headings: a later page can begin with it, too
 
     def _isSummary(self, rows, index, columns):
@@ -260,6 +261,8 @@ class Table:
                 self.unknown.add(f'"{row.text[:40]}" could be a title, or belong to the item above it')  # further down than the line of details above it
             if not last and following and len(row.cells) > 1 and any(w.text in self.doubted for c in row.cells for w in c.words):
                 self.unknown.add(f'"{row.text[:40]}" stands between the headings and the first item, and was hard to read')
+            if last and following and n >= cut and len(row.cells) == 1 and row.text[0].isupper() and len(row.text.split()) < 7 and not re.search(r"\d", row.text) and self._hasName(following[1]):
+                self.over.append(row.text[:40])
             texts = self._belowItsColumn(row, texts, self.lines[-1] if n < cut and self.lines else following[1] if following else None)
             if n < cut and self.lines:
                 self.lines[-1].extra.append((1, texts))
@@ -293,6 +296,10 @@ class Table:
         if rest and not all(any(abs(row.cells[0].x0 - x) < 0.4 * height for x, height in names) for row, _ in rest):
             self.unknown.add(f'"{rest[0][0].text[:40]}" could belong to the item on the page before')
         return rest
+
+    def _hasName(self, line):
+        c = next((n for n, column in enumerate(self.columns) if column.name == "description"), None)
+        return c is not None and c < len(line.texts) and bool(re.search(r"[^\W\d]{3}", line.texts[c]))
 
     def _hadRoom(self, row):
         """Would the first word of this row have fitted into the line above it? Then the text did not go on here because the column was full."""
@@ -337,6 +344,8 @@ class Table:
         groups = {}
         if not all(line.extra for line in self.lines):  # if every item has such a line, it is no title
             self.unknown |= {f'"{text}" could be a title, or belong to the item above it' for text in self.titles}
+        if self.over and sum(any(place == 0 for place, _ in line.extra) for line in self.lines) <= 0.5 * len(self.lines):
+            self.unknown |= {f'"{text}" could be a title, or belong to the item below it' for text in self.over}
         for line in self.lines:
             columns = line.columns or self.columns
             groups.setdefault(tuple(c.name for c in columns), (columns, []))[1].append(line)
