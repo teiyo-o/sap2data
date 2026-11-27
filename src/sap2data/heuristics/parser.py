@@ -181,6 +181,8 @@ def parse(pages, source):
         notes.append(f"{UNSURE}: the net total is printed twice, and one of them could be the gross total")
     if re.match(r"[^\W\d_A-Z]{4}|\w[a-zà-ÿ]{4}", header["document_number"] or ""):
         notes.append(f"{UNSURE}: a word seems to stick to the document_number {header['document_number']}")
+    elif scanned and header["document_number"] and any((m := re.search(rf"\b([A-Z]{{1,3}}) {re.escape(header['document_number'])}(?!\w)", t)) and "number" not in labels.ideas(m[1])[0] for t in texts):
+        notes.append(f"{UNSURE}: the document_number {header['document_number']} could start with the letters before it")  # "IN V-1234"
     elif scanned and re.search(r"\d[a-z]{3,}$", header["document_number"] or ""):
         notes.append(f"{UNSURE}: a word seems to stick to the document_number {header['document_number']}")
     tier = "OCR_HEURISTIC" if any(p.scanned for p in pages) else "VECTOR_HEURISTIC"
@@ -214,6 +216,7 @@ def parse(pages, source):
             if last in ("L", "l", "I", "|", "[", "]") or len(first) > 2 and n == 1 and any(h.endswith(fold(first)) and h != fold(first) for h in heads):
                 gaps.append(f"description of item {n}")  # a drawn line looks like an "L", and "ption" is the rest of "Description"
         gaps += [f"unit of item {n}" for n, item in enumerate(items, 1) if re.search(r"\d|\s[Il|]$", item.unit or "")]  # "EA 1": the line between two columns
+        gaps += [f"unit of item {n}" for n, item in enumerate(items, 1) if re.fullmatch(r"[a-z]", item.unit or "") and item.unit not in "hmlgtujdkpcs"]  # an "h" that looks like an "n"
         units = [n for n, item in enumerate(items, 1) if item.unit]
         if "unit" not in names and len(units) < len(items) / 2:  # a speck beside a number looks like a letter
             gaps += [f"unit of item {n}" for n in units]

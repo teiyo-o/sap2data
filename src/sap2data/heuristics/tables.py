@@ -21,6 +21,7 @@ class Table:
         self.recap = {}  # {name of an amount: Found}, from a table that sums up the taxes
         self.steps = []  # how far below an item its further lines stand
         self.titles = []  # texts below an item that could be the title of the items after them
+        self.below = []  # where the texts below the names start
         self.over = []  # the same, but above the item that they were added to
         self.above = set()  # what is printed above the headings: a later page can begin with it, too
 
@@ -235,6 +236,12 @@ class Table:
         if not self.upper:
             stop = next((n for n, (row, _) in enumerate(waiting) if not self._textOnly(row)), None)
             if stop is not None and not following:
+                row, above = waiting[stop][0], waiting[stop - 1][0] if stop else last
+                if last and len(row.cells) == 1 and (row.top + row.bottom - above.top - above.bottom) / 2 < 1.5 * row.height and not TO_READER.search(fold(row.text)) and not isNote(row.text):
+                    if any(abs(x - row.cells[0].x0) < 0.4 * row.height for x in self.below):
+                        stop += 1  # it starts exactly below the texts that belong to the items before, however wide it is
+                    elif self.scanned:
+                        self.unknown.add(f'"{row.text[:40]}" could belong to the item above it')
                 waiting = waiting[:stop]
         waiting = self._withoutTitles(waiting, following)
         if self.lines and not last and not self.upper:
@@ -266,6 +273,7 @@ class Table:
             texts = self._belowItsColumn(row, texts, self.lines[-1] if n < cut and self.lines else following[1] if following else None)
             if n < cut and self.lines:
                 self.lines[-1].extra.append((1, texts))
+                self.below.append(row.cells[0].x0)
             elif n >= cut and following:
                 following[1].extra.append((0, texts))
 
