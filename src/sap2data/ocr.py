@@ -263,9 +263,10 @@ def _ocrWords(image, closer=None):
             image, turns = np.ascontiguousarray(np.rot90(image, 2)), turns + 2
             continue
         break
-    if (strong := _fullContrast(image)) is not image and len(more := _findLines(engine, strong)):  # pale small print that was overlooked
-        more = np.array([b for b in more if np.linalg.norm(b[1] - b[0]) > 3 * np.linalg.norm(b[3] - b[0]) and not any(_over(b, other) for other in boxes)], np.float32).reshape(-1, 4, 2)
-        boxes, crops = np.concatenate([boxes, more]), list(crops) + (list(engine.get_crop_img_list(image, more)) if len(more) else [])
+    if (strong := _fullContrast(image)) is not image and len(more := _findLines(engine, strong)):  # pale small print that was overlooked, or only partly found
+        if fuller := _fullerLines(boxes, more):
+            boxes = np.array([box for box, _ in fuller], np.float32)
+            crops = [crops[n] if n >= 0 else engine.get_crop_img_list(image, box[None])[0] for box, (_, n) in zip(boxes, fuller)]
     del strong
     boxes, cuts = _cutAtLines(image, boxes)
     if cuts:
@@ -401,11 +402,26 @@ def _evenLight(image):
     paper = cv2.resize(np.maximum(paper, int(0.35 * light)), (wide, high))  # a black picture stays black
     return cv2.merge([cv2.divide(image[:, :, n], paper, scale=250) for n in range(3)])
 
-def _over(box, other):
-    """Does this box lie over a part of the other one?"""
-    (ax, ay), (bx, by) = box.min(axis=0), box.max(axis=0)
-    (cx, cy), (dx, dy) = other.min(axis=0), other.max(axis=0)
-    return min(bx, dx) > max(ax, cx) and min(by, dy) - max(ay, cy) > 0.3 * min(by - ay, dy - cy)
+def _fullerLines(boxes, more):
+    """The boxes, together with what a second search found: lines that are new, and lines of which only a part was known. [(box, its old number or -1)]"""
+    import numpy as np
+
+    high = float(np.median(np.linalg.norm(boxes[:, 3] - boxes[:, 0], axis=1)))
+    result, taken = {n: (box, n) for n, box in enumerate(boxes)}, set()
+    for m, box in enumerate(more):
+        left, right, tall = box[:, 0].min(), box[:, 0].max(), np.linalg.norm(box[3] - box[0])
+        if np.linalg.norm(box[1] - box[0]) < 3 * tall or tall > 1.6 * high:
+            continue
+        slope = (box[1] - box[0])[1] / max(1.0, (box[1] - box[0])[0])
+        middle = box.mean(axis=0)
+        same = [n for n, other in enumerate(boxes) if min(right, other[:, 0].max()) > max(left, other[:, 0].min())
+                and abs((other.mean(axis=0) - middle)[1] - slope * (other.mean(axis=0) - middle)[0]) < 0.5 * min(tall, max(0.6 * high, np.linalg.norm(other[3] - other[0])))]
+        if not same:
+            result[len(boxes) + m] = box, -1
+        elif len(same) == 1 and same[0] not in taken and max(boxes[same[0]][:, 0].min() - left, right - boxes[same[0]][:, 0].max()) > 0.35 * high:
+            taken.add(same[0])
+            result[same[0]] = box, -1
+    return list(result.values()) if any(n < 0 for _, n in result.values()) else []
 
 def _fullContrast(image):
     """On a faded page, the darkest ink is grey and small print hardly visible. Then the ink becomes black again, and the paper stays white."""

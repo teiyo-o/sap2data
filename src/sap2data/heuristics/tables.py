@@ -268,6 +268,8 @@ class Table:
                 self.unknown.add(f'"{row.text[:40]}" could be a title, or belong to the item above it')  # further down than the line of details above it
             if not last and following and len(row.cells) > 1 and any(w.text in self.doubted for c in row.cells for w in c.words):
                 self.unknown.add(f'"{row.text[:40]}" stands between the headings and the first item, and was hard to read')
+            if self.scanned and (last or following) and not re.search(r"\d", row.text) and any(b.x0 - a.x1 < row.height for a, b in zip(row.cells, row.cells[1:])):
+                self.unknown.add(f'"{row.text[:40]}" reaches over several columns, and could be a title')  # "Main wo" and "rk", cut where a column starts
             if last and following and n >= cut and len(row.cells) == 1 and row.text[0].isupper() and len(row.text.split()) < 7 and not re.search(r"\d", row.text) and self._hasName(following[1]):
                 self.over.append(row.text[:40])
             texts = self._belowItsColumn(row, texts, self.lines[-1] if n < cut and self.lines else following[1] if following else None)

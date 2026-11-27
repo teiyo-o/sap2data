@@ -216,7 +216,7 @@ def parse(pages, source):
             if last in ("L", "l", "I", "|", "[", "]") or len(first) > 2 and n == 1 and any(h.endswith(fold(first)) and h != fold(first) for h in heads):
                 gaps.append(f"description of item {n}")  # a drawn line looks like an "L", and "ption" is the rest of "Description"
         gaps += [f"unit of item {n}" for n, item in enumerate(items, 1) if re.search(r"\d|\s[Il|]$", item.unit or "")]  # "EA 1": the line between two columns
-        gaps += [f"unit of item {n}" for n, item in enumerate(items, 1) if re.fullmatch(r"[a-z]", item.unit or "") and item.unit not in "hmlgtujdkpcs"]  # an "h" that looks like an "n"
+        gaps += [f"unit of item {n}" for n, item in enumerate(items, 1) if re.fullmatch(r"[a-z]", item.unit or "") and item.unit not in "hmlgtujdkpcs" or fold(item.unit or "") == "pes"]  # an "h" that looks like an "n", or "pcs"
         units = [n for n, item in enumerate(items, 1) if item.unit]
         if "unit" not in names and len(units) < len(items) / 2:  # a speck beside a number looks like a letter
             gaps += [f"unit of item {n}" for n in units]
