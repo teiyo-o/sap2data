@@ -167,7 +167,7 @@ def parse(pages, source):
         notes.append(f"{UNSURE}: a label for the vendor number is printed, but its value was not found")
     elif scanned and header["vendor_id"] is None and any(_likeVendor(label) for t in texts for label in re.findall(r"^([^\d:]{8,40}?)\s*:?\s*\w*\d", t)):
         notes.append(f"{UNSURE}: a label that looks like the one of the vendor number is printed, but it is hard to read")
-    if kind == "INVOICE" and header["net_total"] is None and any((m := labels.amountLabel(t.strip(" .:"))) and m[0] == "net_total" and m[1] == 0 for r in (r for _, rows in blocks for r in rows) for t in [r.cells[0].text]):
+    if kind == "INVOICE" and header["net_total"] is None and any((m := labels.amountLabel(t.strip(" .:"))) and m[0] == "net_total" and m[1] < (1 if scanned else 0.1) for r in (r for _, rows in blocks for r in rows) for t in [r.cells[0].text, *([r.cells[-1].text] if len(r.cells) == 2 and scanned else [])]):
         notes.append(f"{UNSURE}: a label for the net total is printed, but its value was not found")
     if kind in ("INVOICE", "PURCHASE_ORDER") and header["gross_total"] is None and any((m := labels.amountLabel(re.sub(r"\d.*", "", c.text).strip(" .:/"))) and m[0] == "gross_total" for _, rows in blocks for r in rows if len(r.cells) < 4 and re.search(r"\d[.,]\d\d", r.text) for c in r.cells):
         notes.append(f"{UNSURE}: a label for the gross total is printed, but its value was not found")  # the label can run into the amount

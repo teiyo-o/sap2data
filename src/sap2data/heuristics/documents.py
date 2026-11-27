@@ -125,7 +125,7 @@ def listPrices(items, pages, values):
             numbers = [n for c in row.cells if (n := values.number(re.sub(r"[$€£%]", "", c.text).strip())) is not None]
             if item.unit_price not in numbers or item.line_total not in numbers:
                 continue
-            found = {(a, b) for a, b in permutations(numbers, 2) if 0 < b < 100 and a > item.unit_price and abs(a * (1 - b / 100) - item.unit_price) <= 0.0051}
+            found = {(a, b) for a, b in permutations(numbers, 2) if 0 < b < 100 and a > item.unit_price and (a != item.line_total or numbers.count(a) > 1) and abs(a * (1 - b / 100) - item.unit_price) <= 0.0051}
             if len(found) == 1:
                 price, percent = found.pop()
                 if item.model_copy(update={"unit_price": price, "discount_percent": percent}).addsUp():
