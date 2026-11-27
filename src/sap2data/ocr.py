@@ -216,7 +216,8 @@ def _cutOff(engine, image, boxes, crops):
             strip = engine.get_crop_img_list(image, quad[None])[0]
             strip = cv2.cvtColor(strip, cv2.COLOR_BGR2GRAY) if strip.ndim == 3 else strip
             strip = strip if side == 1 else strip[:, ::-1]
-            dark = strip[int(0.15 * len(strip)):int(0.85 * len(strip))] < paper - 0.4 * (paper - ink)
+            strip = cv2.GaussianBlur(strip, (3, 3), 0)
+            dark = strip[int(0.15 * len(strip)):int(0.85 * len(strip))] < paper - 0.35 * (paper - ink)
             share, unit = dark.mean(axis=0), strip.shape[1] / room
             if (share > 0.9).any():
                 continue  # a drawn line
@@ -227,7 +228,7 @@ def _cutOff(engine, image, boxes, crops):
                     break
                 end = int(x) + 1
             part = dark[:, :end]
-            if end > 0.12 * high * unit and part.any(axis=1).mean() > 0.4 and part.mean() > 0.08:
+            if end > 0.05 * high * unit and part.any(axis=1).mean() > 0.25 and part.mean() > 0.08:
                 step = side * along * min(room, end / unit + 0.12 * high)
                 for corner in (1, 2) if side == 1 else (0, 3):
                     new[corner] = box[corner] + step

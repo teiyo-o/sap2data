@@ -38,7 +38,7 @@ class Table:
 
     def read(self, page):
         """Take the items from one page. Returns the rows that do not belong to the table."""
-        rows, outside, index, waiting, self.summed, self.doubted = page.rows, [], 0, [], False, {word for word, _ in page.doubts}
+        rows, outside, index, waiting, self.summed, self.doubted, self.scanned = page.rows, [], 0, [], False, {word for word, _ in page.doubts}, page.scanned
         last = None  # the last row that belongs to an item: only what follows closely can belong to it, too
         while index < len(rows):
             row = rows[index]
@@ -257,7 +257,7 @@ class Table:
         if last and following:
             self.steps += spaces[:cut]
         for n, (row, texts) in enumerate(waiting):
-            if last and following and 0 < n < cut and len(row.cells) == 1 and row.text[0].isupper() and len(row.text.split()) < 7 and not isNote(row.text) and spaces[n] > 1.2 * spaces[n - 1] and spaces[n + 1] > 1.2 * spaces[n - 1]:
+            if last and following and 0 < n < cut and len(row.cells) == 1 and row.text[0].isupper() and len(row.text.split()) < 7 and not isNote(row.text) and (self.scanned or spaces[n] > 1.2 * spaces[n - 1] and spaces[n + 1] > 1.2 * spaces[n - 1]):
                 self.unknown.add(f'"{row.text[:40]}" could be a title, or belong to the item above it')  # further down than the line of details above it
             if not last and following and len(row.cells) > 1 and any(w.text in self.doubted for c in row.cells for w in c.words):
                 self.unknown.add(f'"{row.text[:40]}" stands between the headings and the first item, and was hard to read')
