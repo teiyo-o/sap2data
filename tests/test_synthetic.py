@@ -1160,6 +1160,14 @@ def test_small_print_on_a_faded_page(seed, tmp_path):
     assert [len((i.description or "").split()) for i in document.items] == [len(i["description"].split()) for i in want["items"]]
 
 
+def test_the_vat_rate_is_no_discount():
+    """97.11 less the 20 % of the VAT column is 77.69: a coincidence, and no list price with a discount."""
+    rows = [[(100, "Goods"), (230, "Quantity"), (300, "Unit price"), (370, "VAT rate"), (450, "Amount")], [(100, "Software licence"), (230, "1.25"), (300, "77.69"), (370, "20%"), (450, "97.11")],
+            [(100, "Online backup"), (230, "46"), (300, "501.57"), (370, "20%"), (450, "23,072.22")]]
+    page = OnePage(*FACTS, *((100 + 20 * n, row) for n, row in enumerate(rows)), (190, [(350, "Net total"), (450, "23,169.33")]), (205, [(350, "VAT 20%"), (450, "4,633.87")]), (220, [(350, "Total"), (450, "27,803.20")]))
+    assert [(i.unit_price, i.discount_percent) for i in heuristics.parse([page], "x.pdf").items] == [(77.69, None), (501.57, None)]
+
+
 def test_a_title_above_the_name_of_the_next_item():
     """A line above an item can be a title or a part of its name. Nothing tells which."""
     page = OnePage(*FACTS, (100, HEAD), goods(120, "Safety valve", 5), goods(140, "Brass hinge", 7), (160, [(100, "Preparation")]), goods(168, "Wood glue", 3), (200, [(350, "Total"), (450, "150.00")]))
