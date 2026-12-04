@@ -6,8 +6,9 @@ It says `VALID` only if it can prove it. What it is not sure of stays empty, wit
 ## Start on Windows
 
 1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and start it once.
-2. Run `./tools/start.ps1` in PowerShell from the project folder.
-3. The page opens in the browser. Drop in your bills.
+2. Download this project ("Code", then "Download ZIP") and unpack it.
+3. Run `./tools/start.ps1` in PowerShell from the project folder.
+4. The page opens in the browser. Drop in your bills.
 
 On Linux or a Mac, `./sap-parse --page` does the same.
 
@@ -147,7 +148,7 @@ python -m tools.json_to_sqlite output/ sap.db
 The rules were made with made-up documents only, with known answers: `tests/samples/` and `tests/generators/generate_synthetic.py` for usual layouts, and
 `tests/generators/generate_hard.py` for more than 100 difficult tricks, such as two-line headings, prices per 100, no headings, copies, rotated pages or misleading names.
 `tests/generators/generate_pictures.py` makes bills that are only a picture, with a table of taxes or with several discounts per line, and photos of bills that lie on a table.
-`tests/generators/generate_templates.py` makes bills in four layouts that people download as a template. To make new ones:
+`tests/generators/generate_templates.py` makes bills in 18 layouts, such as those that people download as a template, and `tests/generators/generate_any.py` puts a new layout together at random for every bill. To make new ones:
 
 ```bash
 mkdir -p hard && docker run --rm --user "$(id -u)" -v "$PWD/hard:/out" --entrypoint python sap2data -m tests.generators.generate_hard /out --first 1 --count 50 --mix 4
@@ -184,17 +185,33 @@ Since photos can be opened directly, all of them read for the first time:
 
 The causes of the wrong ones are fixed, but the next new PDFs can bring others, and so can real documents.
 
-The hardest test so far are four layouts that people download as a template and fill in (`tests/generators/generate_templates.py`), each with four sets of words. A set of words was read for the first time only after the sets before it were fixed:
+Then came layouts instead of tricks. First four that people download as a template and fill in, with six sets of words. A set was read for the first time only after the sets before it were fixed:
 
-| Words of the four templates | Number | Right | Not `VALID` | `VALID` with something wrong or missing | After fixing the causes: right / not `VALID` / wrong |
+| Words of the four templates, digital | Number | Right | Not `VALID` | `VALID` with something wrong or missing | After fixing the causes: right / not `VALID` / wrong |
 |---|---|---|---|---|---|
-| Second set, digital | 400 | 288 | 80 | 32 | 400 / 0 / 0 |
-| Second set, scans and photos | 140 | 97 | 35 | 8 | 130 / 10 / 0 |
-| Third set, digital, with unusual words | 400 | 170 | 192 | 38 | 387 / 13 / 0 |
-| Fourth set, digital, with unusual words | 400 | 196 | 190 | 14 | 367 / 33 / 0 |
-| Fourth set, scans and photos | 60 | 24 | 33 | 3 | 47 / 13 / 0 |
+| Second set | 400 | 288 | 80 | 32 | 400 / 0 / 0 |
+| Third set, unusual words | 400 | 170 | 192 | 38 | 394 / 6 / 0 |
+| Fourth set, unusual words | 400 | 196 | 190 | 14 | 373 / 27 / 0 |
+| Fifth set, words from template websites | 400 | 331 | 30 | 39 | 400 / 0 / 0 |
+| Sixth set, words from other websites | 400 | 229 | 170 | 1 | 400 / 0 / 0 |
 
-So with words that it has never seen, the program still reads only about half of such bills completely, and a few of the others can be wrong although they are `VALID`. **Compare every bill with its original before you book it.** All of these are made-up bills. How it does on real ones of your own is not known: `score_checked` tells.
+Fourteen more layouts, each read for the first time before anything was fixed for it: of 1,620 digital bills, 1,065 were right, 304 were not `VALID`, and 251 were `VALID` with something wrong or missing, nearly all in three layouts (two tables, sections with titles, two pages). After fixing the causes, 980 bills of these layouts were all right.
+
+At last, layouts put together at random, so that no two bills look the same. The harder half has the tax inside of the prices, totals side by side, only names and amounts, or headings on two lines. This is the best guess of how the program does on a layout that it has never seen:
+
+| Layouts at random, read for the first time, in this order | Number | Right | Not `VALID` | `VALID` with something wrong or missing |
+|---|---|---|---|---|
+| Digital | 1,000 | 893 | 90 | 17 |
+| Digital, after fixing those | 1,000 | 902 | 98 | 0 |
+| Digital, harder | 1,000 | 854 | 117 | 29 |
+| Digital, harder, after fixing those | 1,500 | 1,340 | 160 | 0 |
+| Scans and photos | 180 | 125 | 50 | 5 |
+| Scans and photos, harder, eight batches, causes fixed after each | 3,000 | 2,098 | 871 | 31 |
+| The last of these batches alone | 780 | 542 | 232 | 6 |
+
+Most of the digital ones that are not `VALID` have only a "Reference no.", which the program does not take for the number of the bill.
+So of new scans and photos, about 7 in 10 are right, nearly 3 in 10 ask for a look, and about 1 in 100 is `VALID` with a mistake. Mostly it is in the name of an item, such as a missing line or letter. Three times in the last batch it was one unit price, and once a net total was left out; the causes of those are fixed. **Compare every bill with its original before you book it**, above all scans.
+All of these are made-up bills. How the program does on real ones of your own is not known: `score_checked` tells.
 
 `eval_holdout` prints totals only, no names. If you fix a rule because of a file in `tests/pdfs/`, that file is no longer a blind test. This has happened to the first 62 files: they were opened to find
 out what goes wrong, so an honest score needs new ones.
@@ -203,14 +220,16 @@ Peak memory, measured by `tests/test_memory.py`: 73 MB for digital PDFs, 395 MB 
 
 ## Limits
 
-- Labels in words that the program does not know are the most frequent reason for `INCOMPLETE` or `MATH_MISMATCH`, see the last table above.
+- Labels in words that the program does not know are the most frequent reason for `INCOMPLETE` or `MATH_MISMATCH`.
+- A bill whose only number is called "Reference no." is `INCOMPLETE`, because that can also be the number of an order or a customer.
+- If the prices already include the tax, `tax_amount` is filled in, `net_total` stays `null`, and a note says so.
 - A picture with less than 900 pixels on its long side can hardly be read, and the result says so.
 - Other kinds of documents, such as delivery notes, credit memos, pay slips or time sheets, come out as `UNKNOWN` and are never `VALID`.
 - Scans are read less well than digital PDFs, above all blurred ones: spaces, "O" and "0", "œ", or a lone digit are sometimes lost. What is visibly missing
   or unsure gives `INCOMPLETE` with a note "Not readable on the scan".
 - A picture file is one page. Several photos of one bill are not put together. HEIC, the usual format of an iPhone, is not supported: save it as JPG first.
 - Small photos, such as those that a messenger has made smaller, are read less well than the original ones.
-- On a scan, a line of text that OCR does not see at all leaves no trace. If it is the last line of a long item name, the name is too short and the document can still be `VALID`.
+- On a scan, a line of text that OCR does not see at all leaves no trace. If it is the last line of a long item name, the name is too short and the document can still be `VALID`. Pale small print is looked for twice, but can still be missed.
 - A stock list on a scan is always `INCOMPLETE`, because it has no total that could prove the numbers.
 - Languages: English and French, with the words used in Canada, too. Documents in other languages are never `VALID`.
 
