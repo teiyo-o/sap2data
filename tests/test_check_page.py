@@ -12,7 +12,7 @@ from sap2data import heuristics, parse_pdf
 from sap2data.review import ReviewError, number, review, toSettle
 from sap2data.schemas import SapDocument
 
-DEV = Path(__file__).resolve().parent.parent / "tests" / "samples"
+DEV = Path(__file__).resolve().parent / "samples"
 DIGITAL = next(p for p in sorted(DEV.glob("invoice*.pdf")) if "scan" not in p.stem and "mismatch" not in p.stem and "unusual" not in p.stem)
 
 
@@ -217,3 +217,40 @@ def test_the_score_of_checked_bills(tmp_path, capsys):
     with pytest.raises(SystemExit):
         score_checked.main([str(bills), str(checked), "--half", "test", "--names"])
     assert {score_checked.half_of(f"{n}.pdf") for n in range(20)} == {"fix", "test"}
+
+
+def test_the_page_starts_without_docker(tmp_path):
+    """sap-parse --page takes the next free port, answers, saves beside the person, and ends with Ctrl+C."""
+    import os, re, signal, socket, subprocess, sys, urllib.request
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        port = busy.getsockname()[1]
+        started = subprocess.Popen([sys.executable, "-m", "sap2data.cli", "--page", str(port)], cwd=tmp_path, stderr=subprocess.PIPE, text=True,
+                                   env={**{k: v for k, v in os.environ.items() if k != "SAP_PARSE_OUT"}, "BROWSER": "true"})
+        try:
+            line = next(text for text in started.stderr if "sap2data is on" in text)
+            address = re.search(r"http://localhost:(\d+)", line)
+            assert int(address[1]) != port and urllib.request.urlopen(f"http://127.0.0.1:{address[1]}/health").status == 200
+            assert (tmp_path / "output").is_dir()
+            started.send_signal(signal.SIGINT)
+            assert started.wait(15) == 0
+        finally:
+            started.kill()
+
+
+def test_page_and_files_do_not_mix(capsys):
+    from sap2data import cli
+    for wrong in ([], ["--page", "8000", "a.pdf"]):
+        with pytest.raises(SystemExit):
+            cli.main(wrong)
+
+
+def test_a_model_without_its_package_is_skipped(monkeypatch, tmp_path):
+    import sys
+    from sap2data import llm_fallback
+    monkeypatch.setattr(llm_fallback, "modelPath", lambda: tmp_path / "a.gguf")
+    monkeypatch.setattr(llm_fallback, "_model", None)
+    monkeypatch.setitem(sys.modules, "llama_cpp", None)
+    document = parse_pdf(DEV / "invoice_unusual_labels.pdf")
+    assert document.metadata.audit_status == "INCOMPLETE" and any("package is not installed" in n for n in document.metadata.confidence_notes)

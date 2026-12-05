@@ -1,0 +1,4 @@
+# Synthetic PDFs, evaluation and tests. Not needed to use the program
+reportlab>=4.2
+psutil>=6.0
+pytest>=8.0

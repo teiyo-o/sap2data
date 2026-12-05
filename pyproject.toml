@@ -1,20 +1,36 @@
 [build-system]
-requires = ["setuptools>=75"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "sap2data"
-version = "1.0.0"
+version = "1.0.2"
 description = "Layout-agnostic reader for SAP invoices and purchase orders in PDF, digital or scanned, or as a photo"
+license = "LicenseRef-sap2data-1.0"  # Apache 2.0 with additional terms for large companies
+license-files = ["LICENSE.md"]
 requires-python = ">=3.11,<3.13"  # rapidocr_onnxruntime does not support 3.13 yet
 dynamic = ["dependencies"]
+
+[project.optional-dependencies]
+ai = ["llama-cpp-python==0.3.38"]  # Tier 3. Without it, or without a model file, that step is skipped
 
 [project.scripts]
 sap-parse = "sap2data.cli:main"
 
+# uv takes the ready-made package of the llama-cpp-python project. PyPI has only the source, which takes long and much memory to compile
+[tool.uv.sources]
+llama-cpp-python = { index = "llama-cpp-python-cpu" }
+
+[[tool.uv.index]]
+name = "llama-cpp-python-cpu"
+url = "https://abetlen.github.io/llama-cpp-python/whl/cpu"
+explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
 [tool.setuptools]
 package-dir = {"" = "src"}
-
 package-data = { sap2data = ["ocr_model/*"], "sap2data.web" = ["*.html"] }
 
 [tool.setuptools.packages.find]

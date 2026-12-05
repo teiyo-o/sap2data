@@ -1,4 +1,4 @@
-"""Runs only on tests/samples/ and on layouts that are made here. Never on pdfs/."""
+"""Runs only on tests/samples/ and on layouts that are made here. Never on tests/pdfs/."""
 import difflib
 import json
 import sqlite3
@@ -259,9 +259,9 @@ def test_api():
 
 
 def test_real_documents_stay_out_of_git_and_out_of_the_image():
-    assert {"pdfs/", "/settings.json", "*.gguf"} <= set((ROOT / ".gitignore").read_text().split())
+    assert {"pdfs/", "output/", "/settings.json", "*.gguf"} <= set((ROOT / ".gitignore").read_text().split())
     if (ROOT / ".dockerignore").exists():
-        assert "pdfs" in (ROOT / ".dockerignore").read_text().split()
+        assert {"tests/pdfs", "tests/output", "settings.json"} <= set((ROOT / ".dockerignore").read_text().split())
 
 
 def test_forbidden_packages_are_not_used():
@@ -409,7 +409,8 @@ def test_the_choice_is_kept_for_the_command_line(tmp_path, monkeypatch, capsys):
         assert cli.main([str(pdf), "--no-llm", *more]) == 0
         return json.loads(capsys.readouterr().out)["currency"]
     monkeypatch.delenv("SAP_PARSE_SETTINGS", raising=False)
-    assert currency() is None and currency("--dollar", "USD") == "USD" and not dollar.save("CAD")
+    monkeypatch.chdir(tmp_path)
+    assert dollar._file() == (ROOT if Path(dollar.__file__).resolve().parents[1].name == "src" else tmp_path) / "settings.json"
     monkeypatch.setenv("SAP_PARSE_SETTINGS", str(settings))
     assert currency() is None and not dollar.save("CAD")  # there is no such folder
     settings.mkdir()

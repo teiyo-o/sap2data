@@ -17,7 +17,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
-FOLDER = Path(__file__).resolve().parent.parent / "samples"
+FOLDER = Path(__file__).resolve().parents[1] / "samples"
 CENT = Decimal("0.01")
 
 # Words that forms use, by language: titles, labels of the header, labels of the totals, column headings

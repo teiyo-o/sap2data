@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 124 96" fill="none">
+  <title>Invoice converted into a checked table</title>
+  <g stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M12 12a7 7 0 0 1 7-7h34l18 18v51a7 7 0 0 1-7 7H19a7 7 0 0 1-7-7Z" fill="white" stroke="#164e48"/>
+    <path d="M53 5v18h18" fill="#d9eeeb" stroke="#164e48"/>
+    <path d="M23 22h16M23 35h32M23 46h16M23 57h12" stroke="#87bcb3"/>
+    <rect x="45" y="34" width="65" height="51" rx="6" fill="white" stroke="#164e48"/>
+    <path d="M47 49h61M47 66h61M67 50v33M88 50v33" stroke="#a1c9c1"/>
+    <path d="M46 48V40a5 5 0 0 1 5-5h53a5 5 0 0 1 5 5v8Z" fill="#1b608c"/>
+    <circle cx="99" cy="74" r="18" fill="#078353" stroke="white"/>
+    <path d="m91 74 5 5 11-12" stroke="white" stroke-width="4"/>
+  </g>
+</svg>

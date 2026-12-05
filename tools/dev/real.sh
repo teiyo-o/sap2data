@@ -1,7 +1,9 @@
 #!/bin/bash
-cd ~/Projects/sap2data; S=$HOME/sap-test-work
-for n in 0 1 2; do docker run --rm --network none --memory 2g -v "$PWD/models:/app/models:ro" -v "$PWD/tests/pdfs:/app/tests/pdfs:ro" --tmpfs /tmp --entrypoint python sap2data -W ignore -m tests.scoring.eval_holdout --part $n/3 > $S/real$n.json 2>$S/real$n.err & done; wait
-python3 -I - $S <<'P'
+source "$(dirname "$0")/common.sh"
+for n in 0 1 2; do
+  dev_python -W ignore -m tests.scoring.eval_holdout --part "$n/3" > "$S/real$n.json" 2> "$S/real$n.err"
+done
+python3 -I - "$S" <<'P'
 import json,sys,collections
 t=collections.defaultdict(collections.Counter)
 for k in range(3):
@@ -10,4 +12,4 @@ for k in range(3):
     print({x:d[x] for x in ("files","documents","in_other_languages","seconds","peak_memory_mb")})
 for k,v in t.items(): print(k,dict(v))
 P
-docker run --rm --memory 2g --network none -v "$PWD/models:/app/models:ro" --tmpfs /tmp --entrypoint python sap2data -m pytest -q -p no:cacheprovider -s tests/test_memory.py | tail -5
+dev_python -m pytest -q -p no:cacheprovider -s tests/test_memory.py | tail -5

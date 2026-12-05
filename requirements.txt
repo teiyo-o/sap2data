@@ -7,13 +7,7 @@ Pillow>=10.4  # opens JPG and PNG
 # Output
 pydantic>=2.7,<3
 PyYAML>=6.0
-# Tier 3 (optional at run time: without a model file it is skipped)
-llama-cpp-python>=0.3.16
-# src/sap2data/web/api.py
+# src/sap2data/web/
 fastapi>=0.115
 uvicorn>=0.30
 python-multipart>=0.0.18
-# Synthetic PDFs, evaluation and tests
-reportlab>=4.2
-psutil>=6.0
-pytest>=8.0

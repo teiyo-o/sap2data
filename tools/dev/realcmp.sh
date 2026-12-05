@@ -1,9 +1,15 @@
 #!/bin/bash
-cd ~/Projects/sap2data; S=$HOME/sap-test-work
-$S/oddrun.sh
-r(){ for n in 0 1 2; do docker run --rm --network none --memory 2g -v "$PWD/models:/app/models:ro" -v "$PWD/tests/pdfs:/app/tests/pdfs:ro" -v $S/rep:/rep --tmpfs /tmp --entrypoint python sap2data -W ignore -m tests.scoring.eval_holdout --part $n/3 --report /rep/$1$n.txt $2 > $S/rep/$1$n.json 2>$S/rep/$1$n.err & done; wait; }
-r no --no-llm; r ai
-python3 -I - $S/rep <<'P'
+source "$(dirname "$0")/common.sh"
+tools/dev/oddrun.sh
+mkdir -p "$S/rep"
+r() {
+for n in 0 1 2; do
+  dev_python -W ignore -m tests.scoring.eval_holdout --part "$n/3" --report "tests/output/rep/$1$n.txt" "${@:2}" > "$S/rep/$1$n.json" 2> "$S/rep/$1$n.err"
+done
+}
+r no --no-llm
+r ai
+python3 -I - "$S/rep" <<'P'
 import json,sys,collections
 def load(k):
     t=collections.defaultdict(collections.Counter); f={}; mem=0; sec=0; other=0

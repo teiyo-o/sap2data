@@ -7,3 +7,6 @@ models
 **/__pycache__
 tests/pdfs
 tests/output
+build
+src/*.egg-info
+.pytest_cache

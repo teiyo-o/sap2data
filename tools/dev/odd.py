@@ -7,7 +7,7 @@ EN=dict(document_number=["Docket","Our sheet","Ticket","Folio","Bill ident"],doc
 FR=dict(document_number=["Folio","Notre feuille","Dossier","Repère"],document_date=["Rédigé le","Fait le","Jour d'écriture"],vendor_id=["Notre dossier chez vous","Votre clé"],
  gross_total=["Vous nous devez","À nous verser","Tout compris"],net_total=["Avant prélèvements","Valeur nue"],tax_amount=["Prélèvements","Part de l'État"],
  description=["Ce que nous avons fait","Chose vendue","Ouvrage"],quantity=["Combien","Pièces vendues"],unit_price=["Chacun","La pièce"],line_total=["Cela fait","Ligne vaut"])
-o=Path("/o")
+o=Path("tests/output/odd")
 for n in range(24):
     r=random.Random(n); lang="en" if n%2 else "fr"; W=EN if lang=="en" else FR
     names=list(W); keep=names if n%3==0 else r.sample(names,5)  # all labels unknown, or half of them

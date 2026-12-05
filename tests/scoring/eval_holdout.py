@@ -1,4 +1,4 @@
-"""Blind test on the real PDFs in pdfs/: how many come out well, through which tier, and with how much memory.
+"""Blind test on the real PDFs in tests/pdfs/: how many come out well, through which tier, and with how much memory.
 
     python -m tests.scoring.eval_holdout [FOLDER] [--answers FOLDER] [--report FILE] [--no-llm]
 

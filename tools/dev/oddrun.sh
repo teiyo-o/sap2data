@@ -1,7 +1,11 @@
 #!/bin/bash
-cd ~/Projects/sap2data; S=$HOME/sap-test-work
-for n in 0 1 2; do docker run --rm --network none --memory 2g -v $PWD:/app:ro -v "$PWD/models:/app/models:ro" -v $S:$S:ro --tmpfs /tmp/x --entrypoint python sap2data -W ignore $S/oddscore.py $S $n > $S/odd$n.txt 2>&1 & done; wait
-python3 -I - $S <<'P'
+source "$(dirname "$0")/common.sh"
+mkdir -p "$S/odd"
+dev_python tools/dev/odd.py
+for n in 0 1 2; do
+  dev_python -W ignore tools/dev/oddscore.py tests/output "$n" > "$S/odd$n.txt" 2>&1
+done
+python3 -I - "$S" <<'P'
 import json,sys,collections
 t={False:collections.Counter(),True:collections.Counter()}
 for k in range(3):
